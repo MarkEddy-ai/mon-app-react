@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from './supabaseClient';
 import Module1Usagers from './components/Module1Usagers';
+import Module5Services from './components/Module5Services';
 import Module2Facturation from './components/Module2Facturation';
 import Module3Reglements from './components/Module3Reglements';
 import Module4Analyses from './components/Module4Analyses';
@@ -129,6 +130,18 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setActiveTab('exploitation')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'exploitation'
+                  ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              Exploitation & Prestations
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab('facturation')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === 'facturation'
@@ -186,6 +199,10 @@ export default function App() {
             canEdit={canEdit}
             reloadData={rechargerDonnees}
           />
+        )}
+
+        {activeTab === 'exploitation' && (
+          <Module5Services activePort={activePort} canEdit={canEdit} />
         )}
 
         {activeTab === 'facturation' && (
