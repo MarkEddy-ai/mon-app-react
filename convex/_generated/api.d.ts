@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as exploitation from "../exploitation.js";
+import type * as juridique from "../juridique.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_rbac from "../lib/rbac.js";
 import type * as migrations_seedFromAppPorts from "../migrations/seedFromAppPorts.js";
@@ -22,6 +24,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  exploitation: typeof exploitation;
+  juridique: typeof juridique;
   "lib/audit": typeof lib_audit;
   "lib/rbac": typeof lib_rbac;
   "migrations/seedFromAppPorts": typeof migrations_seedFromAppPorts;

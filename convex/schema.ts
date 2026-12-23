@@ -352,6 +352,15 @@ export default defineSchema({
     montantTotalCentimes: v.number(),
     datePrestation: v.string(),
     factureId: v.optional(v.id("factures")),
+    statut: v.optional(
+      v.union(
+        v.literal("enregistree"),
+        v.literal("validee"),
+        v.literal("facturee"),
+        v.literal("annulee"),
+      ),
+    ),
+    motifAnnulation: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_port_date", ["portId", "datePrestation"])
