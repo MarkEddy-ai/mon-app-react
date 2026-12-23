@@ -13,6 +13,7 @@ import type * as lib_rbac from "../lib/rbac.js";
 import type * as migrations_seedFromAppPorts from "../migrations/seedFromAppPorts.js";
 import type * as migrations_seedPiloteTipaza from "../migrations/seedPiloteTipaza.js";
 import type * as referentiel from "../referentiel.js";
+import type * as usagers from "../usagers.js";
 
 import type {
   ApiFromModules,
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   "migrations/seedFromAppPorts": typeof migrations_seedFromAppPorts;
   "migrations/seedPiloteTipaza": typeof migrations_seedPiloteTipaza;
   referentiel: typeof referentiel;
+  usagers: typeof usagers;
 }>;
 
 /**
