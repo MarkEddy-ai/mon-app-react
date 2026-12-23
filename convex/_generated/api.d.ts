@@ -10,6 +10,8 @@
 
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_rbac from "../lib/rbac.js";
+import type * as migrations_seedFromAppPorts from "../migrations/seedFromAppPorts.js";
+import type * as migrations_seedPiloteTipaza from "../migrations/seedPiloteTipaza.js";
 import type * as referentiel from "../referentiel.js";
 
 import type {
@@ -21,6 +23,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   "lib/audit": typeof lib_audit;
   "lib/rbac": typeof lib_rbac;
+  "migrations/seedFromAppPorts": typeof migrations_seedFromAppPorts;
+  "migrations/seedPiloteTipaza": typeof migrations_seedPiloteTipaza;
   referentiel: typeof referentiel;
 }>;
 
