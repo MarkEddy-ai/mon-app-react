@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { supabase } from '../supabaseClient';
+import { useConvexUsagers } from '../hooks/useConvexUsagers';
 
 // Familles domaniales et nomenclatures des activités portuaires
 const FAMILLES = [
@@ -79,11 +79,36 @@ const normaliserPort = (nom) => {
 };
 
 export default function Module1Usagers({
-  clientsList = [],
   activePort = 'Bouharoun',
   canEdit = false,
-  reloadData = () => {}
 }) {
+  const {
+    clientsList: convexClientsList,
+    isLoading,
+    saveUsager,
+    archiveUsager,
+    saveBienDomanial
+  } = useConvexUsagers({ activePort });
+  const clientsList = useMemo(
+    () =>
+      convexClientsList.map((client) => ({
+        ...client,
+        embarcations: (client.embarcations || []).map((bien) => ({
+          ...bien,
+          nom_embarcation: bien.nomBien || bien.nom_bien || '',
+          type_embarcation:
+            bien.typeActivite === 'petit_metiers'
+              ? 'petit metiers'
+              : bien.typeActivite || bien.type_activite || '',
+          longueur: bien.longueurM ?? bien.longueur_m,
+          largeur: bien.largeurM ?? bien.largeur_m,
+          surface: bien.surfaceM2 ?? bien.surface_m2,
+          date_recensement: bien.dateConstat || bien.date_constat,
+          numero_contrat_amarrage: bien.numeroContrat || bien.numero_contrat
+        }))
+      })),
+    [convexClientsList]
+  );
   const [selectedClientId, setSelectedClientId] = useState(null);
   const [filtreRecherche, setFiltreRecherche] = useState('');
   const [periodeRegistre, setPeriodeRegistre] = useState('global');
@@ -93,6 +118,8 @@ export default function Module1Usagers({
   // Notifications in-app intégrées (remplace alert/confirm)
   const [notification, setNotification] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [motifArchivage, setMotifArchivage] = useState('');
+  const [enCoursArchivage, setEnCoursArchivage] = useState(false);
 
   // Filtres avancés du Chef de Port
   const [afficherFiltresAvances, setAfficherFiltresAvances] = useState(false);
@@ -465,29 +492,28 @@ export default function Module1Usagers({
 
     setEnCoursEnregistrement(true);
 
+    let usagerEnregistre = false;
     try {
       const nomComplet = form.nom_prenom.trim();
       const portCible = activePort === 'Direction' ? 'Bouharoun' : activePort;
-
-      const clientPayload = {
-        code_client: form.code_client.trim(),
-        nom_proprietaire: nomComplet,
-        nom_prenom: nomComplet,
-        nin: form.nin ? form.nin.trim() : null,
-        telephone: form.telephone ? form.telephone.trim() : null,
-        adresse: form.adresse ? form.adresse.trim() : null
-      };
-
-      if (selectedClientId) {
-        const { error } = await supabase
-          .from('clients')
-          .update(clientPayload)
-          .eq('id', selectedClientId);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('clients').insert([clientPayload]);
-        if (error) throw error;
-      }
+      const clientId = await saveUsager({
+        clientId: selectedClientId || undefined,
+        portLabel: portCible,
+        codeClient: form.code_client.trim(),
+        nomProprietaire: nomComplet,
+        nomPrenom: nomComplet,
+        nin: form.nin.trim() || undefined,
+        telephone: form.telephone.trim() || undefined,
+        adresse: form.adresse.trim() || undefined,
+        statutClient: form.statut_client,
+        registreCommerce: form.registre_commerce.trim() || undefined,
+        nomBienPrincipal:
+          (form.famille_activite === 'plan_deau'
+            ? form.nom_embarcation
+            : form.designation_bien).trim() || undefined
+      });
+      setSelectedClientId(clientId);
+      usagerEnregistre = true;
 
       const immatFinale =
         form.famille_activite === 'plan_deau'
@@ -504,27 +530,32 @@ export default function Module1Usagers({
           ? parseFloat(form.largeur) || 1
           : 1;
 
-      const embPayload = {
-        code_client: form.code_client.trim(),
-        nom_embarcation:
+      const selectedClient = clientsList.find((client) => client.id === clientId);
+      const existingBien = selectedClient?.embarcations?.[0];
+      await saveBienDomanial({
+        bienId: existingBien?._id,
+        clientId,
+        portLabel: form.port_recensement || portCible,
+        portAttacheLabel: portCible,
+        categorie: form.famille_activite === 'plan_deau' ? 'flotte' : 'terrestre',
+        nomBien:
           form.famille_activite === 'plan_deau'
             ? form.nom_embarcation.trim()
             : form.designation_bien.trim(),
-        type_embarcation: form.type_activite,
         immatriculation: immatFinale,
-        longueur: longVal,
-        largeur: largVal,
-        port_attache: portCible,
-        port_recensement: form.port_recensement || portCible,
-        date_recensement: form.date_evenement,
-        type_date: form.nature_date,
-        numero_contrat_amarrage: form.numero_acte ? form.numero_acte.trim() : null
-      };
-
-      const { error: errEmb } = await supabase
-        .from('embarcations')
-        .upsert([embPayload], { onConflict: 'immatriculation' });
-      if (errEmb) throw errEmb;
+        typeActivite:
+          form.type_activite === 'petit metiers' ? 'petit_metiers' : form.type_activite,
+        typeContrat: form.type_contrat,
+        numeroContrat: form.numero_acte.trim() || undefined,
+        longueurM: longVal,
+        largeurM: largVal,
+        surfaceM2:
+          form.famille_activite === 'plan_deau'
+            ? undefined
+            : parseFloat(form.surface_fixe) || 1,
+        typeDateConstat: form.nature_date,
+        dateConstat: form.date_evenement
+      });
 
       setNotification({
         type: 'success',
@@ -533,9 +564,13 @@ export default function Module1Usagers({
           : `Nouvel exploitant enregistré avec succès sur le port de ${portCible}.`
       });
       handleReset();
-      reloadData();
     } catch (err) {
-      setNotification({ type: 'error', text: `Erreur d'enregistrement Supabase : ${err.message}` });
+      setNotification({
+        type: 'error',
+        text: usagerEnregistre
+          ? `L'usager est enregistré, mais le bien domanial n'a pas pu être enregistré : ${err.message}`
+          : `Erreur Convex lors de l'enregistrement : ${err.message}`
+      });
     } finally {
       setEnCoursEnregistrement(false);
     }
@@ -550,27 +585,35 @@ export default function Module1Usagers({
       setNotification({ type: 'error', text: 'Action refusée : Mode Consultation actif.' });
       return;
     }
+    setMotifArchivage('');
     setShowConfirmModal(true);
   };
 
   const handleConfirmerSuppression = async () => {
-    setShowConfirmModal(false);
+    if (!canEdit) {
+      setNotification({ type: 'error', text: 'Action refusée : Mode Consultation actif.' });
+      setShowConfirmModal(false);
+      return;
+    }
+
+    if (!motifArchivage.trim()) {
+      setNotification({ type: 'error', text: "Veuillez renseigner le motif d'archivage." });
+      return;
+    }
+
     const code = form.code_client;
     const nom = form.nom_prenom;
 
+    setEnCoursArchivage(true);
     try {
-      await supabase.from('reglements').delete().eq('code_client', code);
-      await supabase.from('factures').delete().eq('code_client', code);
-      await supabase.from('embarcations').delete().eq('code_client', code);
-
-      const { error } = await supabase.from('clients').delete().eq('id', selectedClientId);
-      if (error) throw error;
-
-      setNotification({ type: 'success', text: `Le dossier de ${nom} (${code}) a été purgé avec succès.` });
+      await archiveUsager({ clientId: selectedClientId, motif: motifArchivage.trim() });
+      setShowConfirmModal(false);
+      setNotification({ type: 'success', text: `Le dossier de ${nom} (${code}) a été archivé.` });
       handleReset();
-      reloadData();
     } catch (err) {
-      setNotification({ type: 'error', text: `Erreur lors de la suppression : ${err.message}` });
+      setNotification({ type: 'error', text: `Erreur Convex lors de l'archivage : ${err.message}` });
+    } finally {
+      setEnCoursArchivage(false);
     }
   };
 
@@ -670,6 +713,7 @@ export default function Module1Usagers({
       {/* Notification Toast */}
       {notification && (
         <div
+          role={notification.type === 'error' ? 'alert' : 'status'}
           className={`no-print p-4 rounded-xl text-xs font-bold flex items-center justify-between border shadow-lg ${
             notification.type === 'error'
               ? 'bg-red-950/90 text-red-300 border-red-800'
@@ -983,7 +1027,7 @@ export default function Module1Usagers({
               <button
                 type="button"
                 onClick={handleSaveOrUpdate}
-                disabled={enCoursEnregistrement}
+                disabled={enCoursEnregistrement || isLoading}
                 className="bg-cyan-600 hover:bg-cyan-500 font-bold px-6 py-2.5 rounded-xl text-xs text-white shadow-lg transition flex items-center gap-1.5 disabled:opacity-50"
               >
                 {selectedClientId ? '✏️ Modifier' : `➕ Enregistrer pour ${activePort}`}
@@ -994,7 +1038,7 @@ export default function Module1Usagers({
                 onClick={handleDemandeSuppression}
                 className="bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 font-bold px-5 py-2.5 rounded-xl text-xs transition"
               >
-                🗑️ Supprimer
+                Archiver
               </button>
 
               <button
@@ -1328,7 +1372,13 @@ export default function Module1Usagers({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {clientsFiltres.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan="10" className="p-8 text-center text-slate-300">
+                    <span role="status">Chargement des usagers et des biens domaniaux…</span>
+                  </td>
+                </tr>
+              ) : clientsFiltres.length === 0 ? (
                 <tr>
                   <td colSpan="10" className="p-8 text-center text-slate-500">
                     Aucun usager enregistré pour le port de <span className="text-cyan-400 font-bold">{activePort}</span>.
@@ -1416,27 +1466,41 @@ export default function Module1Usagers({
         </div>
       </div>
 
-      {/* MODAL DE CONFIRMATION DE SUPPRESSION SÉCURISÉE */}
+      {/* MODAL DE CONFIRMATION D'ARCHIVAGE */}
       {showConfirmModal && (
         <div className="no-print fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-red-800 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
             <h3 className="text-red-400 font-black text-sm uppercase tracking-wider">
-              ⚠️ Attention - Suppression Définitive
+              Confirmer l'archivage
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Êtes-vous sûr de vouloir supprimer définitivement l'usager :
+              Archiver le dossier de l'usager :
               <br />
               <strong className="text-white block mt-1">Nom : {form.nom_prenom}</strong>
               <strong className="text-cyan-300 block font-mono">Code Client : {form.code_client}</strong>
               <strong className="text-amber-300 block">Port : {activePort}</strong>
             </p>
             <p className="text-[11px] text-slate-400 bg-red-950/40 p-2.5 rounded-lg border border-red-900/50">
-              Toutes ses factures, quittances de règlement et biens affectés seront purgés en cascade.
+              Le dossier sera archivé sans supprimer physiquement ses données comptables.
             </p>
+            <div>
+              <label htmlFor="motif-archivage" className="text-xs text-slate-300 font-bold block mb-1">
+                Motif d'archivage *
+              </label>
+              <textarea
+                id="motif-archivage"
+                required
+                value={motifArchivage}
+                onChange={(event) => setMotifArchivage(event.target.value)}
+                disabled={enCoursArchivage}
+                className="w-full bg-slate-950 border border-slate-700 p-2 rounded text-xs text-white outline-none focus:border-cyan-500 disabled:opacity-50"
+              />
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowConfirmModal(false)}
+                disabled={enCoursArchivage}
                 className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl text-xs font-bold transition"
               >
                 Annuler
@@ -1444,9 +1508,10 @@ export default function Module1Usagers({
               <button
                 type="button"
                 onClick={handleConfirmerSuppression}
+                disabled={enCoursArchivage}
                 className="bg-red-700 hover:bg-red-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-lg"
               >
-                Confirmer la suppression
+                {enCoursArchivage ? "Archivage en cours…" : "Confirmer l'archivage"}
               </button>
             </div>
           </div>
