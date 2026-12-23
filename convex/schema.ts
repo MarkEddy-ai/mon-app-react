@@ -75,6 +75,56 @@ export const statutPaiementValidator = v.union(
   v.literal("annule")
 );
 
+export const typeProcedureJuridiqueValidator = v.union(
+  v.literal("mise_en_demeure"),
+  v.literal("contentieux"),
+  v.literal("suspension"),
+  v.literal("resiliation"),
+  v.literal("litige_domanial")
+);
+
+export const statutDossierJuridiqueValidator = v.union(
+  v.literal("ouvert"),
+  v.literal("en_cours"),
+  v.literal("en_attente_delai"),
+  v.literal("resolu"),
+  v.literal("cloture")
+);
+
+export const typeActeJuridiqueValidator = v.union(
+  v.literal("relance_ecrite"),
+  v.literal("mise_en_demeure"),
+  v.literal("notification_huissier"),
+  v.literal("avenant"),
+  v.literal("decision_suspension"),
+  v.literal("decision_resiliation"),
+  v.literal("mainlevee"),
+  v.literal("jugement")
+);
+
+export const canalActeJuridiqueValidator = v.union(
+  v.literal("courrier"),
+  v.literal("huissier"),
+  v.literal("email"),
+  v.literal("main_propre")
+);
+
+export const typePieceConformiteValidator = v.union(
+  v.literal("assurance"),
+  v.literal("registre_commerce"),
+  v.literal("permis_navigation"),
+  v.literal("role_equipage"),
+  v.literal("titre_occupation"),
+  v.literal("autre")
+);
+
+export const statutValiditePieceValidator = v.union(
+  v.literal("valide"),
+  v.literal("expire_bientot"),
+  v.literal("expiree"),
+  v.literal("rejetee")
+);
+
 export default defineSchema({
   unites: defineTable({
     codeUnite: v.string(),
@@ -324,4 +374,72 @@ export default defineSchema({
     .index("by_port_timestamp", ["portId", "timestamp"])
     .index("by_unite_timestamp", ["uniteId", "timestamp"])
     .index("by_entity", ["entityTable", "entityId"]),
+
+  dossiersJuridiques: defineTable({
+    uniteId: v.id("unites"),
+    portId: v.id("ports"),
+    clientId: v.id("clients"),
+    bienId: v.optional(v.id("biensDomaniaux")),
+    factureId: v.optional(v.id("factures")),
+    referenceDossier: v.string(),
+    typeProcedure: typeProcedureJuridiqueValidator,
+    statutDossier: statutDossierJuridiqueValidator,
+    bloqueFacturation: v.boolean(),
+    bloqueExploitation: v.boolean(),
+    montantEnJeu: v.optional(v.number()),
+    echeanceLegaleAt: v.optional(v.number()),
+    motifOuverture: v.string(),
+    motifCloture: v.optional(v.string()),
+    dernierActeId: v.optional(v.id("actesJuridiques")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_port_statut", ["portId", "statutDossier"])
+    .index("by_client", ["clientId"])
+    .index("by_bien", ["bienId"])
+    .index("by_reference", ["referenceDossier"])
+    .index("by_port_updatedAt", ["portId", "updatedAt"])
+    .index("by_unite_statut", ["uniteId", "statutDossier"])
+    .index("by_unite_updatedAt", ["uniteId", "updatedAt"])
+    .index("by_statut_updatedAt", ["statutDossier", "updatedAt"])
+    .index("by_typeProcedure_updatedAt", ["typeProcedure", "updatedAt"])
+    .index("by_updatedAt", ["updatedAt"]),
+
+  actesJuridiques: defineTable({
+    uniteId: v.id("unites"),
+    portId: v.id("ports"),
+    dossierId: v.id("dossiersJuridiques"),
+    clientId: v.id("clients"),
+    typeActe: typeActeJuridiqueValidator,
+    referenceActe: v.string(),
+    dateActe: v.number(),
+    dateNotification: v.optional(v.number()),
+    delaiJours: v.optional(v.number()),
+    canal: canalActeJuridiqueValidator,
+    resume: v.string(),
+    pieceJointeR2Key: v.optional(v.string()),
+    createdByProfileId: v.id("profiles"),
+    createdAt: v.number(),
+  })
+    .index("by_dossier_date", ["dossierId", "dateActe"])
+    .index("by_client_date", ["clientId", "dateActe"])
+    .index("by_port_type", ["portId", "typeActe"]),
+
+  piecesConformite: defineTable({
+    uniteId: v.id("unites"),
+    portId: v.id("ports"),
+    clientId: v.id("clients"),
+    bienId: v.optional(v.id("biensDomaniaux")),
+    typePiece: typePieceConformiteValidator,
+    numeroPiece: v.optional(v.string()),
+    dateEmission: v.optional(v.number()),
+    dateExpiration: v.number(),
+    statutValidite: statutValiditePieceValidator,
+    pieceJointeR2Key: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_client", ["clientId"])
+    .index("by_client_validity", ["clientId", "statutValidite"])
+    .index("by_bien", ["bienId"])
+    .index("by_port_expiration", ["portId", "dateExpiration"]),
 });
