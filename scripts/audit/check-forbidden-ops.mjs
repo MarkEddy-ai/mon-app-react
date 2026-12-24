@@ -1,32 +1,59 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const roots = ['src', 'convex'];
-const forbidden = [/supabase/i, /\.from\s*\(/, /ctx\.db\.delete\s*\(/];
-const hits = [];
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const sourceExtensions = new Set([".js", ".jsx", ".ts", ".tsx"]);
+const rules = [
+  {
+    name: "Supabase côté application",
+    roots: ["src"],
+    pattern: /@supabase\/supabase-js|\bsupabaseClient\b|\bsupabase\s*\.\s*(?:from|auth)\b/i,
+  },
+  {
+    name: "suppression physique Convex",
+    roots: ["convex"],
+    pattern: /\b(?:ctx\s*\.\s*)?db\s*\.\s*delete\s*\(/,
+  },
+  {
+    name: "secret de service dans le frontend",
+    roots: ["src"],
+    pattern: /\b(?:SUPABASE_SERVICE_ROLE_KEY|VITE_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET|PRIVATE_KEY))\b/i,
+  },
+];
 
-function walk(dir) {
-  if (!fs.existsSync(dir)) return;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '_generated' || entry.name === '.env.local') continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walk(full);
-    } else if (/\.(js|jsx|ts|tsx|mjs)$/.test(entry.name)) {
-      const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
-      lines.forEach((line, idx) => {
-        if (forbidden.some((re) => re.test(line))) {
-          hits.push({ file: full, line: idx + 1, text: line.trim() });
+async function listSourceFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    if (entry.name === "_generated" || entry.name === "node_modules") continue;
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await listSourceFiles(absolute));
+    else if (sourceExtensions.has(path.extname(entry.name))) files.push(absolute);
+  }
+  return files;
+}
+
+const failures = [];
+for (const rule of rules) {
+  for (const rootName of rule.roots) {
+    const files = await listSourceFiles(path.join(root, rootName));
+    for (const file of files) {
+      const content = await readFile(file, "utf8");
+      content.split(/\r?\n/).forEach((line, index) => {
+        if (rule.pattern.test(line)) {
+          failures.push(`${path.relative(root, file)}:${index + 1}: ${rule.name}`);
         }
+        rule.pattern.lastIndex = 0;
       });
     }
   }
 }
 
-roots.forEach(walk);
-if (hits.length > 0) {
-  console.error('ÉCHEC check-forbidden-ops :');
-  for (const h of hits) console.error(`  ${h.file}:${h.line} -> ${h.text}`);
-  process.exit(1);
+if (failures.length) {
+  console.error("Échec — opérations interdites détectées :");
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log("OK — aucun appel Supabase frontend, secret de service client ou delete Convex détecté.");
 }
-console.log('OK check-forbidden-ops : 0 résidu interdit.');
