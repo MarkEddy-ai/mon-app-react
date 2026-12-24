@@ -24,3 +24,8 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Configuration locale des agents & skills
+.agents/
+.claude/
+skills-lock.json
