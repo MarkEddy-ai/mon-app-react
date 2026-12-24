@@ -133,6 +133,14 @@ export const statutValiditePieceValidator = v.union(
   v.literal("rejetee")
 );
 
+export const rubriqueInvestissement2027Validator = v.union(
+  v.literal("elevateur"),
+  v.literal("grues"),
+  v.literal("quai_flottant"),
+  v.literal("niches_electriques"),
+  v.literal("plan_amarrage")
+);
+
 export default defineSchema({
   unites: defineTable({
     codeUnite: v.string(),
@@ -464,4 +472,32 @@ export default defineSchema({
     .index("by_client_validity", ["clientId", "statutValidite"])
     .index("by_bien", ["bienId"])
     .index("by_port_expiration", ["portId", "dateExpiration"]),
+
+  snapshotsConsolidation: defineTable({
+    uniteId: v.id("unites"),
+    portId: v.id("ports"),
+    annee: v.number(),
+    periode: v.string(),
+    realiseCentimes: v.number(),
+    budgetCentimes: v.number(),
+    previsionClotureCentimes: v.number(),
+    source: v.string(),
+    motif: v.string(),
+    investissements2027: v.optional(
+      v.array(
+        v.object({
+          rubrique: rubriqueInvestissement2027Validator,
+          budgetCentimes: v.number(),
+          engageCentimes: v.number(),
+          realiseCentimes: v.number(),
+        }),
+      ),
+    ),
+    createdByProfileId: v.id("profiles"),
+    createdAt: v.number(),
+  })
+    .index("by_port_period", ["portId", "periode"])
+    .index("by_port_year_period", ["portId", "annee", "periode"])
+    .index("by_unite_year_period", ["uniteId", "annee", "periode"])
+    .index("by_year_period", ["annee", "periode"]),
 });

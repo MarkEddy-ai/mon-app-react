@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as consolidation from "../consolidation.js";
+import type * as creances from "../creances.js";
 import type * as exploitation from "../exploitation.js";
 import type * as facturation from "../facturation.js";
 import type * as juridique from "../juridique.js";
@@ -26,6 +28,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  consolidation: typeof consolidation;
+  creances: typeof creances;
   exploitation: typeof exploitation;
   facturation: typeof facturation;
   juridique: typeof juridique;
