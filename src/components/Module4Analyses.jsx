@@ -1,10 +1,12 @@
 import React, { useState, useMemo } from 'react';
+import Module4Consolidation from './Module4Consolidation';
 
 export default function Module4Analyses({
   facturesList = [],
   clientsList = [],
   mutationsList = [],
   activePort = 'Bouharoun',
+  canEdit = false,
   currentYear = new Date().getFullYear(),
   totalEmisGlobal = 0,
   totalEncaisseDynamique = 0,
@@ -275,7 +277,8 @@ export default function Module4Analyses({
           { id: 'synthese', label: '1. Analyse Trimestrielle (TRM 1 - 4)' },
           { id: 'mensuel', label: "2. Chiffre d'Affaires Mensuel (12 Mois)" },
           { id: 'debiteurs', label: `3. Balance Âgée & Débiteurs (${dossiersDebiteurs.length})` },
-          { id: 'audit', label: `4. Registre des Mutations & Sorties (${auditEvenements.length})` }
+          { id: 'audit', label: `4. Registre des Mutations & Sorties (${auditEvenements.length})` },
+          { id: 'consolidation', label: '5. Consolidation Unité' }
         ].map(st => (
           <button
             key={st.id}
@@ -457,6 +460,14 @@ export default function Module4Analyses({
             )}
           </div>
         </div>
+      )}
+
+      {activeSubTab === 'consolidation' && (
+        <Module4Consolidation
+          activePort={activePort}
+          canEdit={canEdit}
+          currentYear={currentYear}
+        />
       )}
 
     </div>
