@@ -8,6 +8,7 @@ import Module3Reglements from './components/Module3Reglements';
 import Module4Analyses from './components/Module4Analyses';
 import Module6Juridique from './components/Module6Juridique';
 import VersionBadge from './components/VersionBadge';
+import ErrorBoundary from './components/ErrorBoundary';
 
 const PORTS = ['Direction', 'Khemisti', 'Bouharoun', 'Tipaza', 'Cherchell', 'Gouraya'];
 
@@ -145,47 +146,49 @@ export default function App() {
           </p>
         )}
 
-        {activeTab === 'usagers' && (
-          <Module1Usagers
-            clientsList={clientsList}
-            activePort={activePort}
-            canEdit={canEdit}
-          />
-        )}
+        <ErrorBoundary key={activeTab}>
+          {activeTab === 'usagers' && (
+            <Module1Usagers
+              clientsList={clientsList}
+              activePort={activePort}
+              canEdit={canEdit}
+            />
+          )}
 
-        {activeTab === 'exploitation' && (
-          <Module5Services activePort={activePort} canEdit={canEdit} />
-        )}
+          {activeTab === 'exploitation' && (
+            <Module5Services activePort={activePort} canEdit={canEdit} />
+          )}
 
-        {activeTab === 'facturation' && (
-          <Module2Facturation
-            clientsList={clientsList}
-            activePort={activePort}
-            canEdit={canEdit}
-          />
-        )}
+          {activeTab === 'facturation' && (
+            <Module2Facturation
+              clientsList={clientsList}
+              activePort={activePort}
+              canEdit={canEdit}
+            />
+          )}
 
-        {activeTab === 'reglements' && (
-          <Module3Reglements
-            clientsList={clientsList}
-            activePort={activePort}
-            canEdit={canEdit}
-          />
-        )}
+          {activeTab === 'reglements' && (
+            <Module3Reglements
+              clientsList={clientsList}
+              activePort={activePort}
+              canEdit={canEdit}
+            />
+          )}
 
-        {activeTab === 'rapports' && (
-          <Module4Analyses
-            clientsList={clientsList}
-            activePort={activePort}
-            canEdit={canEdit}
-            filtreEncaissement={filtreEncaissement}
-            setFiltreEncaissement={setFiltreEncaissement}
-          />
-        )}
+          {activeTab === 'rapports' && (
+            <Module4Analyses
+              clientsList={clientsList}
+              activePort={activePort}
+              canEdit={canEdit}
+              filtreEncaissement={filtreEncaissement}
+              setFiltreEncaissement={setFiltreEncaissement}
+            />
+          )}
 
-        {activeTab === 'juridique' && (
-          <Module6Juridique activePort={activePort} canEdit={canEdit} />
-        )}
+          {activeTab === 'juridique' && (
+            <Module6Juridique activePort={activePort} canEdit={canEdit} />
+          )}
+        </ErrorBoundary>
       </main>
 
       <footer className="border-t border-slate-800/80 bg-slate-900/30 py-3 text-center text-xs text-slate-500 font-medium">
