@@ -59,7 +59,7 @@ export default function Module6Juridique({
       return result;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Une erreur inattendue est survenue.");
-      return null;
+      throw caught;
     } finally {
       setPending("");
     }
@@ -103,7 +103,7 @@ export default function Module6Juridique({
       {error && <p role="alert" className="rounded-lg border border-red-900 bg-red-950/50 p-3 text-xs text-red-200">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-900 bg-emerald-950/50 p-3 text-xs text-emerald-200">{notice}</p>}
 
-      {canEdit && (
+      {canEdit && resolvedPortId && (
         <DossierCreateForm
           clients={clientsList}
           disabled={pending === "ouvrir" || clientsLoading || !portIsResolved}

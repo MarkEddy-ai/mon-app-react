@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 
 const PROCEDURES = [
   ["mise_en_demeure", "Mise en demeure"],
@@ -69,37 +69,43 @@ function formatOption([value, label]) {
 }
 
 export function DossierCreateForm({ clients, disabled, onCreate }) {
+  const [formError, setFormError] = useState("");
   const handleSubmit = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const client = clients.find((item) => item._id === data.get("clientId"));
-    const motifOuverture = String(data.get("motif") || "").trim();
-    const referenceDossier = String(data.get("reference") || "").trim();
-    const montant = String(data.get("montant") || "").trim();
-    const montantEnJeu = montant ? Number(montant) : undefined;
+    try {
+      const data = new FormData(form);
+      const client = clients.find((item) => item._id === data.get("clientId"));
+      const motifOuverture = String(data.get("motif") || "").trim();
+      const referenceDossier = String(data.get("reference") || "").trim();
+      const montant = String(data.get("montant") || "").trim();
+      const montantEnJeu = montant ? Number(montant) : undefined;
 
-    if (!client?.portId) throw new Error("Le port du client est introuvable.");
-    if (!referenceDossier || !motifOuverture) {
-      throw new Error("La référence et le motif d’ouverture sont obligatoires.");
-    }
-    if (
-      montantEnJeu !== undefined &&
-      (!Number.isSafeInteger(montantEnJeu) || montantEnJeu < 0)
-    ) {
-      throw new Error("Le montant doit être un entier positif en centimes DZD.");
-    }
+      if (!client?.portId) throw new Error("Le port du client est introuvable.");
+      if (!referenceDossier || !motifOuverture) {
+        throw new Error("La référence et le motif d’ouverture sont obligatoires.");
+      }
+      if (
+        montantEnJeu !== undefined &&
+        (!Number.isSafeInteger(montantEnJeu) || montantEnJeu < 0)
+      ) {
+        throw new Error("Le montant doit être un entier positif en centimes DZD.");
+      }
 
-    await onCreate({
-      portId: client.portId,
-      clientId: client._id,
-      referenceDossier,
-      typeProcedure: data.get("typeProcedure"),
-      motifOuverture,
-      montantEnJeu,
-      echeanceLegaleAt: toTimestamp(String(data.get("echeance") || "")),
-    });
-    form.reset();
+      await onCreate({
+        portId: client.portId,
+        clientId: client._id,
+        referenceDossier,
+        typeProcedure: data.get("typeProcedure"),
+        motifOuverture,
+        montantEnJeu,
+        echeanceLegaleAt: toTimestamp(String(data.get("echeance") || "")),
+      });
+      setFormError("");
+      form.reset();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Échec de l’ouverture.");
+    }
   };
 
   return (
@@ -108,6 +114,7 @@ export function DossierCreateForm({ clients, disabled, onCreate }) {
         Ouvrir un dossier juridique
       </summary>
       <form onSubmit={handleSubmit} className="grid gap-3 border-t border-slate-800 p-4 md:grid-cols-2">
+        {formError && <p role="alert" className="text-xs text-red-300 md:col-span-2">{formError}</p>}
         <label className={labelClass}>
           Client
           <select required name="clientId" className={inputClass} defaultValue="">
@@ -158,6 +165,7 @@ export function DossierDetailSection({
   onAddAct,
   onClose,
 }) {
+  const [formError, setFormError] = useState("");
   if (!detail) {
     return <p className="rounded-xl border border-slate-800 p-5 text-sm text-slate-400">Sélectionnez un dossier pour consulter ses actes et pièces.</p>;
   }
@@ -166,47 +174,57 @@ export function DossierDetailSection({
   const handleActSubmit = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const motif = String(data.get("motif") || "").trim();
-    const statutEpave = String(data.get("statutEpave") || "").trim();
-    const orientation = String(data.get("orientation") || "");
-    const contexte = [
-      statutEpave ? `Statut d’épave (suivi) : ${statutEpave}` : "",
-      orientation ? `Orientation juridictionnelle : ${orientation}` : "",
-    ].filter(Boolean);
-    const resume = [...contexte, `Motif : ${motif}`].join(" — ");
-    const delayText = String(data.get("delai") || "").trim();
-    const delaiJours = delayText ? Number(delayText) : undefined;
-    if (!motif) throw new Error("Le motif de l’acte est obligatoire.");
-    if (delaiJours !== undefined && (!Number.isSafeInteger(delaiJours) || delaiJours < 0)) {
-      throw new Error("Le délai doit être un entier positif de jours.");
-    }
+    try {
+      const data = new FormData(form);
+      const motif = String(data.get("motif") || "").trim();
+      const statutEpave = String(data.get("statutEpave") || "").trim();
+      const orientation = String(data.get("orientation") || "");
+      const contexte = [
+        statutEpave ? `Statut d’épave (suivi) : ${statutEpave}` : "",
+        orientation ? `Orientation juridictionnelle : ${orientation}` : "",
+      ].filter(Boolean);
+      const resume = [...contexte, `Motif : ${motif}`].join(" — ");
+      const delayText = String(data.get("delai") || "").trim();
+      const delaiJours = delayText ? Number(delayText) : undefined;
+      if (!motif) throw new Error("Le motif de l’acte est obligatoire.");
+      if (delaiJours !== undefined && (!Number.isSafeInteger(delaiJours) || delaiJours < 0)) {
+        throw new Error("Le délai doit être un entier positif de jours.");
+      }
 
-    await onAddAct({
-      dossierId: dossier._id,
-      typeActe: data.get("typeActe"),
-      referenceActe: String(data.get("reference") || "").trim(),
-      dateActe: toTimestamp(String(data.get("dateActe") || "")),
-      dateNotification: toTimestamp(String(data.get("dateNotification") || "")),
-      delaiJours,
-      canal: data.get("canal"),
-      resume,
-    });
-    form.reset();
+      await onAddAct({
+        dossierId: dossier._id,
+        typeActe: data.get("typeActe"),
+        referenceActe: String(data.get("reference") || "").trim(),
+        dateActe: toTimestamp(String(data.get("dateActe") || "")),
+        dateNotification: toTimestamp(String(data.get("dateNotification") || "")),
+        delaiJours,
+        canal: data.get("canal"),
+        resume,
+      });
+      setFormError("");
+      form.reset();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Échec de l’ajout de l’acte.");
+    }
   };
 
   const handleClose = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const motifCloture = String(data.get("motifCloture") || "").trim();
-    if (!motifCloture) throw new Error("Le motif de clôture est obligatoire.");
-    await onClose({
-      dossierId: dossier._id,
-      motifCloture,
-      statutFinal: data.get("statutFinal"),
-    });
-    form.reset();
+    try {
+      const data = new FormData(form);
+      const motifCloture = String(data.get("motifCloture") || "").trim();
+      if (!motifCloture) throw new Error("Le motif de clôture est obligatoire.");
+      await onClose({
+        dossierId: dossier._id,
+        motifCloture,
+        statutFinal: data.get("statutFinal"),
+      });
+      setFormError("");
+      form.reset();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Échec de la clôture.");
+    }
   };
 
   return (
@@ -231,6 +249,7 @@ export function DossierDetailSection({
       {canEdit && dossier.statutDossier !== "cloture" && (
         <form onSubmit={handleActSubmit} className="grid gap-3 rounded-lg border border-slate-800 p-3 md:grid-cols-2">
           <h4 className="text-xs font-bold text-cyan-200 md:col-span-2">Ajouter un acte / PV / annonce</h4>
+          {formError && <p role="alert" className="text-xs text-red-300 md:col-span-2">{formError}</p>}
           <label className={labelClass}>Type d’acte<select name="typeActe" className={inputClass}>{ACTES.map(formatOption)}</select></label>
           <label className={labelClass}>Référence acte / PV / annonce<input required name="reference" className={inputClass} /></label>
           <label className={labelClass}>Date de l’acte<input required type="date" name="dateActe" defaultValue={new Date().toISOString().slice(0, 10)} className={inputClass} /></label>
@@ -294,6 +313,7 @@ export function DossierDetailSection({
 
       {canEdit && dossier.statutDossier !== "cloture" && (
         <form onSubmit={handleClose} className="grid gap-2 rounded-lg border border-red-950 p-3 sm:grid-cols-[1fr_auto_auto]">
+          {formError && <p role="alert" className="text-xs text-red-300 sm:col-span-3">{formError}</p>}
           <label className={labelClass}>Motif obligatoire de clôture<textarea required name="motifCloture" rows={2} className={inputClass} /></label>
           <label className={labelClass}>Statut final<select name="statutFinal" className={inputClass}><option value="cloture">Clôturé</option><option value="resolu">Résolu</option></select></label>
           <button disabled={disabled} className="self-end rounded-lg bg-red-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Clôturer</button>
