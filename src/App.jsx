@@ -240,6 +240,7 @@ export default function App() {
           <Module4Analyses
             clientsList={clientsList}
             activePort={activePort}
+            canEdit={canEdit}
             filtreEncaissement={filtreEncaissement}
             setFiltreEncaissement={setFiltreEncaissement}
           />
