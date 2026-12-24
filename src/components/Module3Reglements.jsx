@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useConvexUsagers } from "../hooks/useConvexUsagers";
 import { useConvexReglements } from "../hooks/useConvexReglements";
@@ -65,6 +65,8 @@ export default function Module3Reglements({
   }, [clientsList, rechercheGuichet]);
 
   const usagerSelectionne = clientsList.find((client) => client._id === selectedClientId);
+  const { isLoading: isAuthLoading, isAuthenticated } = useConvexAuth();
+  const facturesAuthReady = !isAuthLoading && isAuthenticated;
   const facturesArgs = useMemo(
     () =>
       usagerSelectionne
@@ -76,7 +78,7 @@ export default function Module3Reglements({
         : "skip",
     [usagerSelectionne],
   );
-  const facturesRows = useQuery(api.facturation.listFactures, facturesArgs);
+  const facturesRows = useQuery(api.facturation.listFactures, facturesAuthReady ? facturesArgs : "skip");
   const facturesUsager = facturesRows || [];
   const factureEnCoursPaiement = facturesUsager.find(
     (facture) => facture._id === factureEnCoursPaiementId,
@@ -302,3 +304,4 @@ export default function Module3Reglements({
     </div>
   );
 }
+
