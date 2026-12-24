@@ -3,6 +3,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useConvexUsagers } from "../hooks/useConvexUsagers";
 import { useConvexReglements } from "../hooks/useConvexReglements";
+import Module3Creances from "./Module3Creances";
 import {
   FacturesTable,
   QuitusHistory,
@@ -289,6 +290,12 @@ export default function Module3Reglements({
             isLoading={facturesRows === undefined}
             canEdit={canEdit}
             onEncaisser={handleOuvrirEncaissement}
+          />
+          <Module3Creances
+            clientId={usagerSelectionne._id}
+            portId={usagerSelectionne.portId}
+            uniteId={usagerSelectionne.uniteId}
+            canEdit={canEdit}
           />
           <ReglementsTable
             reglements={reglementsUsager}
