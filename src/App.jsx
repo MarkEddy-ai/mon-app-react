@@ -6,6 +6,7 @@ import Module5Services from './components/Module5Services';
 import Module2Facturation from './components/Module2Facturation';
 import Module3Reglements from './components/Module3Reglements';
 import Module4Analyses from './components/Module4Analyses';
+import Module6Juridique from './components/Module6Juridique';
 import VersionBadge from './components/VersionBadge';
 
 const PORTS = ['Direction', 'Khemisti', 'Bouharoun', 'Tipaza', 'Cherchell', 'Gouraya'];
@@ -175,6 +176,18 @@ export default function App() {
             >
               📊 Module 4 : Analyses & Créances
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('juridique')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'juridique'
+                  ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              ⚖️ Module 6 : Juridique
+            </button>
           </div>
         </div>
       </header>
@@ -230,6 +243,10 @@ export default function App() {
             filtreEncaissement={filtreEncaissement}
             setFiltreEncaissement={setFiltreEncaissement}
           />
+        )}
+
+        {activeTab === 'juridique' && (
+          <Module6Juridique activePort={activePort} canEdit={canEdit} />
         )}
       </main>
 
