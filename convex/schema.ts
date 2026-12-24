@@ -75,6 +75,14 @@ export const statutPaiementValidator = v.union(
   v.literal("annule")
 );
 
+export const statutLitigeCreanceValidator = v.union(
+  v.literal("SAINE"),
+  v.literal("CONTESTEE"),
+  v.literal("RECOURS_SUR_PLACE"),
+  v.literal("INDU_A_AUDITER"),
+  v.literal("RECOUVREMENT_CONTENTIEUX"),
+);
+
 export const typeProcedureJuridiqueValidator = v.union(
   v.literal("mise_en_demeure"),
   v.literal("contentieux"),
@@ -256,6 +264,8 @@ export default defineSchema({
     montantEncaisseCentimes: v.number(),
     soldeRestantCentimes: v.number(),
     statutPaiement: statutPaiementValidator,
+    statutLitige: v.optional(statutLitigeCreanceValidator),
+    motifLitige: v.optional(v.string()),
     annuleParAvoirId: v.optional(v.id("factures")),
     createdByProfileId: v.optional(v.id("profiles")),
     createdAt: v.number(),
@@ -266,6 +276,8 @@ export default defineSchema({
     .index("by_unite_annee_trimestre", ["uniteId", "annee", "trimestre"])
     .index("by_annee_statut", ["annee", "statutPaiement"])
     .index("by_port_statut", ["portId", "statutPaiement"])
+    .index("by_port_statutLitige", ["portId", "statutLitige"])
+    .index("by_unite_statutLitige", ["uniteId", "statutLitige"])
     .index("by_clientId", ["clientId"])
     .index("by_legacyId", ["legacyId"]),
 
