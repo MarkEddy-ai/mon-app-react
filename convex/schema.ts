@@ -365,7 +365,8 @@ export default defineSchema({
   })
     .index("by_port_date", ["portId", "datePrestation"])
     .index("by_unite_date", ["uniteId", "datePrestation"])
-    .index("by_clientId", ["clientId"]),
+    .index("by_clientId", ["clientId"])
+    .index("by_factureId", ["factureId"]),
 
   auditLogs: defineTable({
     portId: v.optional(v.id("ports")),

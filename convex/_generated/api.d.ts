@@ -9,6 +9,7 @@
  */
 
 import type * as exploitation from "../exploitation.js";
+import type * as facturation from "../facturation.js";
 import type * as juridique from "../juridique.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_rbac from "../lib/rbac.js";
@@ -25,6 +26,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   exploitation: typeof exploitation;
+  facturation: typeof facturation;
   juridique: typeof juridique;
   "lib/audit": typeof lib_audit;
   "lib/rbac": typeof lib_rbac;
