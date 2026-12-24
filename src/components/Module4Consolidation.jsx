@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useConvexConsolidation } from "../hooks/useConvexConsolidation";
 import { formatMoney } from "../lib/formatMoney";
@@ -44,8 +44,10 @@ export default function Module4Consolidation({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const unites = useQuery(api.referentiel.listUnites, { onlyActive: true });
-  const ports = useQuery(api.referentiel.listPorts, { onlyActive: false });
+  const { isLoading: isAuthLoading, isAuthenticated } = useConvexAuth();
+  const canQuery = !isAuthLoading && isAuthenticated;
+  const unites = useQuery(api.referentiel.listUnites, canQuery ? { onlyActive: true } : "skip");
+  const ports = useQuery(api.referentiel.listPorts, canQuery ? { onlyActive: false } : "skip");
   const activePortRecord = useMemo(
     () => createPortLookup(ports).byKey.get(normalizePortCode(activePort)),
     [ports, activePort],
@@ -292,3 +294,4 @@ export default function Module4Consolidation({
     </section>
   );
 }
+

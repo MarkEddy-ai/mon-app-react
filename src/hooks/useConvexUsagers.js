@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { createPortLookup, normalizePortCode } from "../lib/portCodes";
 
@@ -10,11 +10,20 @@ export function useConvexUsagers({
   statutClient = undefined,
   search = "",
   includeArchived = false,
+  enabled = true,
 } = {}) {
-  const portsReferentiel = useQuery(api.referentiel.listPorts, {
-    uniteId: uniteId || undefined,
-    onlyActive: false,
-  });
+  const { isLoading: isAuthLoading, isAuthenticated } = useConvexAuth();
+  const canQuery = Boolean(enabled) && !isAuthLoading && isAuthenticated;
+
+  const portsReferentiel = useQuery(
+    api.referentiel.listPorts,
+    canQuery
+      ? {
+          uniteId: uniteId || undefined,
+          onlyActive: false,
+        }
+      : "skip"
+  );
 
   const { portMapByCode, portMapById } = useMemo(() => {
     const { byKey, byId } = createPortLookup(portsReferentiel);
@@ -28,21 +37,31 @@ export function useConvexUsagers({
     return portMapByCode.get(norm)?._id;
   }, [portId, activePort, portMapByCode]);
 
-  const usagersRows = useQuery(api.usagers.listUsagers, {
-    portId: resolvedPortId,
-    uniteId: uniteId || undefined,
-    statutClient: statutClient || undefined,
-    includeArchived,
-    search: search?.trim() || undefined,
-    limit: 500,
-  });
+  const usagersRows = useQuery(
+    api.usagers.listUsagers,
+    canQuery
+      ? {
+          portId: resolvedPortId,
+          uniteId: uniteId || undefined,
+          statutClient: statutClient || undefined,
+          includeArchived,
+          search: search?.trim() || undefined,
+          limit: 500,
+        }
+      : "skip"
+  );
 
-  const biensRows = useQuery(api.usagers.listBiensDomaniaux, {
-    portId: resolvedPortId,
-    uniteId: uniteId || undefined,
-    onlyActive: !includeArchived,
-    search: search?.trim() || undefined,
-  });
+  const biensRows = useQuery(
+    api.usagers.listBiensDomaniaux,
+    canQuery
+      ? {
+          portId: resolvedPortId,
+          uniteId: uniteId || undefined,
+          onlyActive: !includeArchived,
+          search: search?.trim() || undefined,
+        }
+      : "skip"
+  );
 
   const upsertUsagerMutation = useMutation(api.usagers.upsertUsager);
   const archiverUsagerMutation = useMutation(api.usagers.archiverUsager);
