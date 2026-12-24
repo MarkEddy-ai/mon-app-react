@@ -1,300 +1,559 @@
-import React, { useState, useMemo } from 'react';
-import { supabase } from '../supabaseClient';
+import React, { useMemo, useState } from "react";
+import { useConvexFacturation } from "../hooks/useConvexFacturation";
+import { useConvexUsagers } from "../hooks/useConvexUsagers";
 
-const TYPES_OCCUPATION = [
-  { id: 'embarcation', label: "Embarcation (Plan d'eau)" },
-  { id: 'restaurant', label: 'Restaurant' },
-  { id: 'case_commerciale', label: 'Case Commerciale' },
-  { id: 'case_pecheur', label: 'Case Pêcheur' },
-  { id: 'terre_plein', label: 'Terre-plein' },
-  { id: 'autre', label: 'Autre prestation' }
+const TRIMESTRES = [
+  { value: 1, label: "TRM 1" },
+  { value: 2, label: "TRM 2" },
+  { value: 3, label: "TRM 3" },
+  { value: 4, label: "TRM 4" },
 ];
-const TYPES_FLOTTE = ['sardiniers', 'chalutiers', 'petit metiers', 'plaisance', 'thoniers'];
-const TRIMESTRES = ['TRM 1', 'TRM 2', 'TRM 3', 'TRM 4'];
 
-export default function Module2Facturation({ clientsList, facturesList, activePort, canEdit, reloadData }) {
+function createInitialForm() {
+  const now = new Date();
+  return {
+    clientId: "",
+    bienId: "",
+    immatriculation: "",
+    trimestre: Math.ceil((now.getMonth() + 1) / 3),
+    annee: now.getFullYear(),
+    dateFacturation: now.toISOString().slice(0, 10),
+    montantDzd: "",
+  };
+}
+
+function formatMontant(centimes) {
+  return `${new Intl.NumberFormat("fr-DZ", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format((centimes || 0) / 100)} DA`;
+}
+
+function formatStatut(statut) {
+  const labels = {
+    a_jour: "Soldée",
+    impaye: "Impayée",
+    partiellement_paye: "Partiellement payée",
+    annule: "Annulée",
+  };
+  return labels[statut] || statut?.replaceAll("_", " ") || "Inconnu";
+}
+
+function isFactureAnnulee(facture) {
+  return facture.statutPaiement === "annule" || Boolean(facture.annuleParAvoirId);
+}
+
+export default function Module2Facturation({ activePort = "Direction", canEdit = false }) {
   const [selectedFactureId, setSelectedFactureId] = useState(null);
-  const [searchFactureClient, setSearchFactureClient] = useState('');
+  const [searchClient, setSearchClient] = useState("");
+  const [form, setForm] = useState(createInitialForm);
+  const [annulationFacture, setAnnulationFacture] = useState(null);
+  const [motifAnnulation, setMotifAnnulation] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
-  const initialFactureForm = {
-    numero_facture: '',
-    code_client: '',
-    nom_proprietaire: '',
-    nature_activite: "Embarcation (Plan d'eau)",
-    nom_embarcation: '',
-    immatriculation: '',
-    type_embarcation: 'sardiniers',
-    surface: '0.00',
-    periode_trimestre: 'TRM 3',
-    annee: new Date().getFullYear(),
-    date_facturation: new Date().toISOString().slice(0, 10),
-    montant_facture: ''
-  };
-  const [factureForm, setFactureForm] = useState(initialFactureForm);
+  const {
+    clientsList,
+    resolvedPortId,
+    isLoading: isLoadingClients,
+  } = useConvexUsagers({ activePort });
+  const {
+    factures,
+    factureDetail,
+    isLoading: isLoadingFactures,
+    creerFacture,
+    mettreAJourFactureBrouillon,
+    emettreAvoirAnnulation,
+  } = useConvexFacturation({
+    portId: resolvedPortId,
+    selectedFactureId,
+  });
 
-  const suggestionsClientsM1 = useMemo(() => {
-    const q = searchFactureClient.toLowerCase().trim();
-    if (!q) return [];
-    return clientsList.filter(c =>
-      c.code_client?.toLowerCase().includes(q) ||
-      c.nom_proprietaire?.toLowerCase().includes(q) ||
-      c.nom_prenom?.toLowerCase().includes(q) ||
-      c.embarcations?.some(e => e.nom_embarcation?.toLowerCase().includes(q) || e.immatriculation?.toLowerCase().includes(q))
-    ).slice(0, 6);
-  }, [clientsList, searchFactureClient]);
+  const selectedClient = useMemo(
+    () => clientsList.find((client) => client._id === form.clientId),
+    [clientsList, form.clientId],
+  );
+  const biensClient = selectedClient?.embarcations || [];
+  const selectedFacture = factures.find((facture) => facture._id === selectedFactureId);
+  const suggestionsClients = useMemo(() => {
+    const query = searchClient.trim().toLocaleLowerCase("fr");
+    if (!query || selectedFactureId) return [];
+    return clientsList
+      .filter((client) => {
+        const searchable = [
+          client.codeClient,
+          client.nomProprietaire,
+          client.nomPrenom,
+          ...client.embarcations.flatMap((bien) => [
+            bien.nomBien,
+            bien.immatriculation,
+          ]),
+        ];
+        return searchable.some((value) =>
+          value?.toLocaleLowerCase("fr").includes(query),
+        );
+      })
+      .slice(0, 6);
+  }, [clientsList, searchClient, selectedFactureId]);
 
-  const handleSelectClient = (c) => {
-    const emb = c.embarcations?.[0] || {};
-    setFactureForm(prev => ({
-      ...prev,
-      code_client: c.code_client || '',
-      nom_proprietaire: c.nom_proprietaire || '',
-      nature_activite: emb.type_embarcation ? "Embarcation (Plan d'eau)" : "Terre-plein / Local",
-      nom_embarcation: emb.nom_embarcation || 'N/A',
-      immatriculation: emb.immatriculation || 'N/A',
-      type_embarcation: emb.type_embarcation || 'sardiniers',
-      surface: emb.surface ? parseFloat(emb.surface).toFixed(2) : '0.00'
+  const handleSelectClient = (client) => {
+    setForm((current) => ({
+      ...current,
+      clientId: client._id,
+      bienId: "",
+      immatriculation: "",
     }));
-    setSearchFactureClient('');
+    setSearchClient("");
+    setErrorMessage("");
   };
 
-  const handleLoadFactureToEdit = (f) => {
-    setSelectedFactureId(f.id);
-    const client = clientsList.find(c => c.code_client === f.code_client);
-    const emb = client?.embarcations?.[0] || {};
-    setFactureForm({
-      numero_facture: f.numero_facture,
-      code_client: f.code_client,
-      nom_proprietaire: client ? client.nom_proprietaire : 'N/A',
-      nature_activite: emb.type_embarcation ? "Embarcation (Plan d'eau)" : "Terre-plein / Local",
-      nom_embarcation: emb.nom_embarcation || 'N/A',
-      immatriculation: emb.immatriculation || 'N/A',
-      type_embarcation: emb.type_embarcation || 'sardiniers',
-      surface: emb.surface ? parseFloat(emb.surface).toFixed(2) : '0.00',
-      periode_trimestre: f.periode_trimestre ? `TRM ${f.periode_trimestre.replace(' trm', '')}` : 'TRM 3',
-      annee: f.annee || new Date().getFullYear(),
-      date_facturation: f.date_facturation,
-      montant_facture: f.montant_facture
+  const handleLoadFacture = (facture) => {
+    setSelectedFactureId(facture._id);
+    setForm({
+      clientId: facture.clientId,
+      bienId: facture.bienId || "",
+      immatriculation: facture.immatriculation || "",
+      trimestre: facture.trimestre,
+      annee: facture.annee,
+      dateFacturation: facture.dateFacturation,
+      montantDzd: String(facture.montantFactureCentimes / 100),
     });
+    setErrorMessage("");
+    setSuccessMessage("");
   };
 
-  const handleResetFactureForm = () => {
+  const handleReset = () => {
     setSelectedFactureId(null);
-    setFactureForm(initialFactureForm);
-    setSearchFactureClient('');
+    setForm(createInitialForm());
+    setSearchClient("");
+    setErrorMessage("");
   };
 
-  const handleSaveOrUpdateFacture = async (e) => {
-    e.preventDefault();
-    if (!canEdit) return alert('Action refusée : Mode Consultation.');
-    if (!factureForm.numero_facture || !factureForm.code_client || !factureForm.montant_facture) {
-      return alert('N° Facture, Code Client et Montant sont obligatoires.');
+  const handleSave = async (event) => {
+    event.preventDefault();
+    setErrorMessage("");
+    setSuccessMessage("");
+    if (!canEdit) {
+      setErrorMessage("Action refusée : profil en consultation seule.");
+      return;
     }
 
-    const payload = {
-      numero_facture: factureForm.numero_facture,
-      code_client: factureForm.code_client,
-      immatriculation: factureForm.immatriculation !== 'N/A' ? factureForm.immatriculation : null,
-      port: activePort,
-      periode_trimestre: factureForm.periode_trimestre.replace('TRM ', '') + ' trm',
-      annee: parseInt(factureForm.annee),
-      date_facturation: factureForm.date_facturation,
-      montant_facture: parseFloat(factureForm.montant_facture) || 0
-    };
+    const amountDzd = Number(form.montantDzd);
+    const montantFactureCentimes = Math.round(amountDzd * 100);
+    if (
+      !Number.isFinite(amountDzd) ||
+      !Number.isSafeInteger(montantFactureCentimes) ||
+      montantFactureCentimes < 0
+    ) {
+      setErrorMessage("Saisissez un montant valide en DZD.");
+      return;
+    }
+    if (!form.dateFacturation) {
+      setErrorMessage("La date de facturation est obligatoire.");
+      return;
+    }
 
-    if (selectedFactureId) {
-      const { error } = await supabase.from('factures').update(payload).eq('id', selectedFactureId);
-      if (error) alert('Erreur modification : ' + error.message);
-      else {
-        alert('Facture mise à jour.');
-        handleResetFactureForm();
-        reloadData();
+    setIsSaving(true);
+    try {
+      if (selectedFactureId && selectedFacture) {
+        await mettreAJourFactureBrouillon({
+          portId: selectedFacture.portId,
+          factureId: selectedFactureId,
+          montantFactureCentimes,
+          dateFacturation: form.dateFacturation,
+          bienId: form.bienId || null,
+        });
+        setSuccessMessage("Facture brouillon mise à jour.");
+      } else {
+        if (!selectedClient?.portId) {
+          throw new Error("Sélectionnez un usager rattaché à un port.");
+        }
+        await creerFacture({
+          portId: selectedClient.portId,
+          clientId: selectedClient._id,
+          bienId: form.bienId || undefined,
+          immatriculation: form.immatriculation.trim() || undefined,
+          source: "domanial",
+          trimestre: Number(form.trimestre),
+          annee: Number(form.annee),
+          dateFacturation: form.dateFacturation,
+          montantFactureCentimes,
+        });
+        setSuccessMessage("Nouvelle facture créée.");
       }
-    } else {
-      const { error } = await supabase.from('factures').insert([payload]);
-      if (error) alert('Erreur création : ' + error.message);
-      else {
-        alert('Nouvelle facture enregistrée.');
-        handleResetFactureForm();
-        reloadData();
-      }
+      handleReset();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Erreur inattendue.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleDeleteFacture = async () => {
-    if (!selectedFactureId) return alert('Sélectionnez d’abord une facture.');
-    if (!window.confirm('Confirmez-vous la suppression ?')) return;
-    const { error } = await supabase.from('factures').delete().eq('id', selectedFactureId);
-    if (error) alert('Erreur : ' + error.message);
-    else {
-      alert('Facture supprimée.');
-      handleResetFactureForm();
-      reloadData();
+  const handleEmitAvoir = async (event) => {
+    event.preventDefault();
+    if (!annulationFacture || !motifAnnulation.trim()) return;
+    setErrorMessage("");
+    setSuccessMessage("");
+    setIsSaving(true);
+    try {
+      await emettreAvoirAnnulation({
+        portId: annulationFacture.portId,
+        factureId: annulationFacture._id,
+        motif: motifAnnulation.trim(),
+      });
+      setSuccessMessage(`Avoir d'annulation émis pour ${annulationFacture.numeroFacture}.`);
+      setAnnulationFacture(null);
+      setMotifAnnulation("");
+      if (selectedFactureId === annulationFacture._id) handleReset();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Erreur inattendue.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-6">
-        <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-800 pb-4">
+      <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <h2 className="text-base font-bold text-cyan-400">
-              {selectedFactureId ? '✏️ Modifier / Ajuster la Facture Sélectionnée' : '📝 Saisie & Émission des Factures Trimestrielles'}
+              {selectedFactureId ? "Modifier une facture brouillon" : "Facturation domaniale"}
             </h2>
-            <p className="text-xs text-slate-400">
-              Liaison directe avec le répertoire Usagers & Occupations : tapez un code ou nom pour pré-remplir la fiche.
+            <p className="mt-1 text-xs text-slate-400">
+              Port actif : {activePort}. Le numéro de facture est attribué par le serveur.
             </p>
           </div>
-
-          <div className="relative w-full sm:w-96">
-            <input
-              type="text"
-              placeholder="🔍 Taper code client, nom armateur, navire ou immat..."
-              value={searchFactureClient}
-              onChange={e => setSearchFactureClient(e.target.value)}
-              className="w-full bg-slate-950 border border-cyan-700/80 rounded-lg px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:ring-2 focus:ring-cyan-400 outline-none"
-            />
-            {suggestionsClientsM1.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl z-30 divide-y divide-slate-800">
-                {suggestionsClientsM1.map(c => (
-                  <div
-                    key={c.id}
-                    onClick={() => handleSelectClient(c)}
-                    className="p-2.5 text-xs hover:bg-slate-800 cursor-pointer flex justify-between items-center"
-                  >
-                    <span className="font-bold text-cyan-300">[{c.code_client}] {c.nom_proprietaire}</span>
-                    <span className="text-[11px] text-slate-400">{c.embarcations?.[0]?.nom_embarcation || c.embarcations?.[0]?.immatriculation}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {selectedFactureId && (
+            <span className="rounded-lg border border-cyan-800 bg-cyan-950/50 px-3 py-2 font-mono text-xs text-cyan-200">
+              {selectedFacture?.numeroFacture || "Chargement…"}
+            </span>
+          )}
         </div>
 
-        <form onSubmit={handleSaveOrUpdateFacture} className="space-y-5">
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-            <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">1. Renseignements Usager & Nature d'Occupation (Module 1)</span>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        {errorMessage && (
+          <div role="alert" className="rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-300">
+            {errorMessage}
+          </div>
+        )}
+        {successMessage && (
+          <div role="status" className="rounded-lg border border-emerald-800 bg-emerald-950/40 p-3 text-sm text-emerald-300">
+            {successMessage}
+          </div>
+        )}
+
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="relative">
+              <label htmlFor="facture-client" className="mb-1 block text-xs font-semibold text-slate-300">
+                Usager / client *
+              </label>
+              {selectedFactureId ? (
+                <div className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-300">
+                  {selectedClient?.codeClient || selectedFacture?.codeClient} —{" "}
+                  {selectedClient?.nomProprietaire || selectedFacture?.client?.nomRaisonSociale}
+                </div>
+              ) : (
+                <>
+                  <input
+                    id="facture-client"
+                    value={searchClient}
+                    onChange={(event) => setSearchClient(event.target.value)}
+                    disabled={isLoadingClients}
+                    placeholder="Rechercher par code, nom ou immatriculation…"
+                    autoComplete="off"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-500"
+                  />
+                  {selectedClient && (
+                    <p className="mt-1 text-xs text-cyan-300">
+                      Sélectionné : {selectedClient.codeClient} — {selectedClient.nomProprietaire}
+                    </p>
+                  )}
+                  {suggestionsClients.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 shadow-xl">
+                      {suggestionsClients.map((client) => (
+                        <button
+                          key={client._id}
+                          type="button"
+                          onClick={() => handleSelectClient(client)}
+                          className="flex w-full items-center justify-between gap-3 border-b border-slate-800 px-3 py-2.5 text-left text-xs hover:bg-slate-800"
+                        >
+                          <span className="font-semibold text-cyan-200">
+                            {client.codeClient} — {client.nomProprietaire}
+                          </span>
+                          <span className="text-slate-400">
+                            {client.embarcations[0]?.nomBien || ""}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="facture-bien" className="mb-1 block text-xs font-semibold text-slate-300">
+                Bien domanial
+              </label>
+              <select
+                id="facture-bien"
+                value={form.bienId}
+                onChange={(event) => {
+                  const bien = biensClient.find((item) => item._id === event.target.value);
+                  setForm((current) => ({
+                    ...current,
+                    bienId: event.target.value,
+                    immatriculation: bien?.immatriculation || "",
+                  }));
+                }}
+                disabled={!selectedClient}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-500 disabled:opacity-50"
+              >
+                <option value="">Aucun bien associé</option>
+                {biensClient.map((bien) => (
+                  <option key={bien._id} value={bien._id}>
+                    {bien.nomBien || "Bien"}{bien.immatriculation ? ` — ${bien.immatriculation}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="facture-immatriculation" className="mb-1 block text-xs font-semibold text-slate-300">
+                Immatriculation (facultative)
+              </label>
+              <input
+                id="facture-immatriculation"
+                value={form.immatriculation}
+                onChange={(event) => setForm((current) => ({ ...current, immatriculation: event.target.value }))}
+                disabled={Boolean(selectedFactureId)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm text-white outline-none focus:border-cyan-500 disabled:opacity-50"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400">Code Client *</label>
-                <input required placeholder="ex: CLT-001" value={factureForm.code_client} onChange={e => setFactureForm({...factureForm, code_client: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-white font-mono font-bold" />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400">Nom Propriétaire *</label>
-                <input required placeholder="Nom armateur" value={factureForm.nom_proprietaire} onChange={e => setFactureForm({...factureForm, nom_proprietaire: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-white font-bold" />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400">Nature d'Activité / Occupation</label>
-                <select value={factureForm.nature_activite} onChange={e => setFactureForm({...factureForm, nature_activite: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-cyan-300 font-semibold">
-                  {TYPES_OCCUPATION.map(t => <option key={t.id} value={t.label}>{t.label}</option>)}
+                <label htmlFor="facture-trimestre" className="mb-1 block text-xs font-semibold text-slate-300">
+                  Trimestre
+                </label>
+                <select
+                  id="facture-trimestre"
+                  value={form.trimestre}
+                  onChange={(event) => setForm((current) => ({ ...current, trimestre: Number(event.target.value) }))}
+                  disabled={Boolean(selectedFactureId)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white disabled:opacity-50"
+                >
+                  {TRIMESTRES.map((trimestre) => (
+                    <option key={trimestre.value} value={trimestre.value}>{trimestre.label}</option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-slate-400">Nom Embarcation / Local</label>
-                <input placeholder="Nom navire" value={factureForm.nom_embarcation} onChange={e => setFactureForm({...factureForm, nom_embarcation: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-white" />
+                <label htmlFor="facture-annee" className="mb-1 block text-xs font-semibold text-slate-300">
+                  Année
+                </label>
+                <input
+                  id="facture-annee"
+                  type="number"
+                  min="1"
+                  value={form.annee}
+                  onChange={(event) => setForm((current) => ({ ...current, annee: event.target.value }))}
+                  disabled={Boolean(selectedFactureId)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white disabled:opacity-50"
+                />
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-900">
-              <div>
-                <label className="text-[11px] text-slate-400">Immatriculation</label>
-                <input placeholder="ex: AL-2544" value={factureForm.immatriculation} onChange={e => setFactureForm({...factureForm, immatriculation: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-white font-mono" />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400">Type de Flotte</label>
-                <select value={factureForm.type_embarcation} onChange={e => setFactureForm({...factureForm, type_embarcation: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-white">
-                  {TYPES_FLOTTE.map(f => <option key={f} value={f}>{f}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400">Surface d'Occupation (m²)</label>
-                <input type="number" step="0.01" placeholder="ex: 35.5" value={factureForm.surface} onChange={e => setFactureForm({...factureForm, surface: e.target.value})} className="w-full mt-1 bg-slate-900 p-2 rounded border border-slate-700 text-xs text-cyan-400 font-mono font-bold" />
-              </div>
+
+            <div>
+              <label htmlFor="facture-date" className="mb-1 block text-xs font-semibold text-slate-300">
+                Date de facturation *
+              </label>
+              <input
+                id="facture-date"
+                type="date"
+                required
+                value={form.dateFacturation}
+                onChange={(event) => setForm((current) => ({ ...current, dateFacturation: event.target.value }))}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="facture-montant" className="mb-1 block text-xs font-semibold text-slate-300">
+                Montant (DZD) *
+              </label>
+              <input
+                id="facture-montant"
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                value={form.montantDzd}
+                onChange={(event) => setForm((current) => ({ ...current, montantDzd: event.target.value }))}
+                className="w-full rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2.5 font-mono text-sm font-bold text-cyan-200"
+              />
+              {form.montantDzd && Number.isFinite(Number(form.montantDzd)) && (
+                <p className="mt-1 text-xs text-slate-400">
+                  Enregistré en centimes : {Math.round(Number(form.montantDzd) * 100)}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-            <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">2. Renseignements Facture Physique</span>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div>
-                <label className="text-xs text-slate-400">N° Facture *</label>
-                <input required placeholder="ex: FAC-2026-001" value={factureForm.numero_facture} onChange={e => setFactureForm({...factureForm, numero_facture: e.target.value})} className="w-full mt-1 bg-slate-900 p-2.5 rounded border border-slate-700 text-xs text-white font-mono font-bold" />
-              </div>
-              <div>
-                <label className="text-xs text-slate-400">Période Trimestrielle (TRM) *</label>
-                <select value={factureForm.periode_trimestre} onChange={e => setFactureForm({...factureForm, periode_trimestre: e.target.value})} className="w-full mt-1 bg-slate-900 p-2.5 rounded border border-slate-700 text-xs text-white font-bold">
-                  {TRIMESTRES.map(t => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-slate-400">Date Facture *</label>
-                <input type="date" required value={factureForm.date_facturation} onChange={e => setFactureForm({...factureForm, date_facturation: e.target.value})} className="w-full mt-1 bg-slate-900 p-2.5 rounded border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label className="text-xs text-slate-400">Montant (DZD) *</label>
-                <input type="number" step="0.01" required placeholder="ex: 45000" value={factureForm.montant_facture} onChange={e => setFactureForm({...factureForm, montant_facture: e.target.value})} className="w-full mt-1 bg-slate-900 p-2.5 rounded border border-cyan-600 text-xs text-cyan-300 font-mono font-bold text-sm" />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <button type="submit" className="bg-cyan-600 hover:bg-cyan-500 font-bold px-6 py-2.5 rounded-lg text-xs text-white shadow-lg flex items-center gap-2">
-              {selectedFactureId ? '💾 Enregistrer Modification' : '➕ Valider et Émettre la Facture'}
+          {selectedFactureId && factureDetail && (
+            <p className="text-xs text-slate-400">
+              {factureDetail.prestations.length} prestation(s) liée(s) à cette facture.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={!canEdit || isSaving || (selectedFactureId && !selectedFacture)}
+              className="rounded-lg bg-cyan-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSaving ? "Enregistrement…" : selectedFactureId ? "Enregistrer les modifications" : "Créer la facture"}
             </button>
             {selectedFactureId && (
-              <button type="button" onClick={handleDeleteFacture} className="bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 font-bold px-4 py-2.5 rounded-lg text-xs">
-                🗑 Supprimer Facture
+              <button
+                type="button"
+                onClick={handleReset}
+                className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs text-slate-200 hover:bg-slate-700"
+              >
+                Nouvelle facture
               </button>
             )}
-            <button type="button" onClick={handleResetFactureForm} className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium px-4 py-2.5 rounded-lg text-xs border border-slate-700">
-              🔄 Réinitialiser
-            </button>
           </div>
         </form>
-      </div>
+      </section>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="p-4 bg-slate-950/70 border-b border-slate-800 flex justify-between items-center">
-          <span className="text-xs font-bold text-slate-300">Dernières Factures Émises ({facturesList.length} enregistrées à {activePort})</span>
+      <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/70 p-4">
+          <h3 className="text-sm font-bold text-slate-200">
+            Factures ({factures.length}) — {activePort}
+          </h3>
+          {isLoadingFactures && <span className="text-xs text-slate-400">Chargement…</span>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 font-bold">
+            <thead className="border-b border-slate-800 bg-slate-950 text-slate-400">
               <tr>
                 <th className="p-3">N° Facture</th>
-                <th className="p-3">Code Client</th>
+                <th className="p-3">Client</th>
                 <th className="p-3">Période</th>
                 <th className="p-3">Date</th>
-                <th className="p-3">Montant Émis</th>
+                <th className="p-3">Montant</th>
                 <th className="p-3">Encaissé</th>
-                <th className="p-3">Solde Dû</th>
+                <th className="p-3">Solde dû</th>
                 <th className="p-3">Statut</th>
                 <th className="p-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {facturesList.slice(0, 10).map(f => (
-                <tr key={f.id} className="hover:bg-slate-800/40">
-                  <td className="p-3 font-mono font-bold text-white">{f.numero_facture}</td>
-                  <td className="p-3 font-semibold text-cyan-300">{f.code_client}</td>
-                  <td className="p-3">{f.periode_trimestre} {f.annee}</td>
-                  <td className="p-3 text-slate-400">{new Date(f.date_facturation).toLocaleDateString('fr-FR')}</td>
-                  <td className="p-3 font-mono">{parseFloat(f.montant_facture).toLocaleString('fr-FR')} DZD</td>
-                  <td className="p-3 font-mono text-emerald-400">{parseFloat(f.montant_encaisse).toLocaleString('fr-FR')} DZD</td>
-                  <td className="p-3 font-mono font-bold text-red-400">{parseFloat(f.solde_restant).toLocaleString('fr-FR')} DZD</td>
-                  <td className="p-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${f.statut_paiement === 'a_jour' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-red-950 text-red-400 border border-red-800'}`}>
-                      {f.statut_paiement === 'a_jour' ? 'SOLDÉ' : 'NON PAYÉ'}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right">
-                    <button type="button" onClick={() => handleLoadFactureToEdit(f)} className="bg-slate-800 hover:bg-slate-700 text-cyan-300 px-2.5 py-1 rounded text-xs border border-slate-700">Charger</button>
-                  </td>
+              {factures.map((facture) => {
+                const editable = facture.montantEncaisseCentimes === 0 && !isFactureAnnulee(facture);
+                return (
+                  <tr key={facture._id} className="hover:bg-slate-800/40">
+                    <td className="whitespace-nowrap p-3 font-mono font-bold text-white">{facture.numeroFacture}</td>
+                    <td className="p-3">
+                      <span className="font-semibold text-cyan-300">{facture.client?.codeClient || facture.codeClient}</span>
+                      <span className="ml-1 text-slate-400">{facture.client?.nomRaisonSociale || ""}</span>
+                    </td>
+                    <td className="whitespace-nowrap p-3">TRM {facture.trimestre} {facture.annee}</td>
+                    <td className="whitespace-nowrap p-3 text-slate-400">{new Date(`${facture.dateFacturation}T00:00:00`).toLocaleDateString("fr-FR")}</td>
+                    <td className="whitespace-nowrap p-3 font-mono">{formatMontant(facture.montantFactureCentimes)}</td>
+                    <td className="whitespace-nowrap p-3 font-mono text-emerald-400">{formatMontant(facture.montantEncaisseCentimes)}</td>
+                    <td className="whitespace-nowrap p-3 font-mono font-bold text-amber-300">{formatMontant(facture.soldeRestantCentimes)}</td>
+                    <td className="whitespace-nowrap p-3">
+                      <span className={`rounded border px-2 py-0.5 text-[10px] font-bold ${isFactureAnnulee(facture) ? "border-red-800 bg-red-950 text-red-300" : facture.statutPaiement === "a_jour" ? "border-emerald-800 bg-emerald-950 text-emerald-300" : "border-amber-800 bg-amber-950 text-amber-300"}`}>
+                        {formatStatut(facture.statutPaiement)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap p-3 text-right">
+                      <div className="flex justify-end gap-2">
+                        {canEdit && editable && (
+                          <button
+                            type="button"
+                            onClick={() => handleLoadFacture(facture)}
+                            className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-cyan-200 hover:bg-slate-700"
+                          >
+                            Modifier
+                          </button>
+                        )}
+                        {canEdit && !isFactureAnnulee(facture) && facture.montantFactureCentimes > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAnnulationFacture(facture);
+                              setMotifAnnulation("");
+                            }}
+                            className="rounded border border-red-800 bg-red-950/60 px-2.5 py-1 text-red-300 hover:bg-red-900"
+                          >
+                            Émettre un avoir
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!isLoadingFactures && factures.length === 0 && (
+                <tr>
+                  <td colSpan="9" className="p-8 text-center text-slate-400">Aucune facture pour ce périmètre.</td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
+
+      {annulationFacture && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="avoir-title"
+            onSubmit={handleEmitAvoir}
+            className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+          >
+            <div>
+              <h3 id="avoir-title" className="font-bold text-red-300">Émettre un avoir d'annulation</h3>
+              <p className="mt-1 text-sm text-slate-400">
+                La facture {annulationFacture.numeroFacture} sera conservée dans l'historique.
+              </p>
+            </div>
+            <label htmlFor="motif-avoir" className="block text-xs font-semibold text-slate-300">
+              Motif obligatoire
+              <textarea
+                id="motif-avoir"
+                required
+                minLength={1}
+                value={motifAnnulation}
+                onChange={(event) => setMotifAnnulation(event.target.value)}
+                rows={4}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white outline-none focus:border-red-500"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAnnulationFacture(null)}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-xs text-slate-200"
+              >
+                Retour
+              </button>
+              <button
+                type="submit"
+                disabled={!canEdit || isSaving || !motifAnnulation.trim()}
+                className="rounded-lg bg-red-700 px-4 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-50"
+              >
+                {isSaving ? "Traitement…" : "Confirmer l'avoir"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
