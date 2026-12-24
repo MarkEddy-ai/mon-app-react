@@ -4,7 +4,10 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { logAuditEvent } from "./lib/audit";
 import { requireNationalReadAccess, requirePortWriteAccess } from "./lib/rbac";
-import { statutPaiementValidator } from "./schema";
+import {
+  statutLitigeCreanceValidator,
+  statutPaiementValidator,
+} from "./schema";
 
 const sourceFactureValidator = v.union(
   v.literal("domanial"),
@@ -37,6 +40,8 @@ const factureValidator = v.object({
   montantEncaisseCentimes: v.number(),
   soldeRestantCentimes: v.number(),
   statutPaiement: statutPaiementValidator,
+  statutLitige: v.optional(statutLitigeCreanceValidator),
+  motifLitige: v.optional(v.string()),
   annuleParAvoirId: v.optional(v.id("factures")),
   createdByProfileId: v.optional(v.id("profiles")),
   createdAt: v.number(),
