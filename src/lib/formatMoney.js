@@ -25,12 +25,33 @@ export function parseDzdToCentimes(amountDa) {
   return daToCentsSafe(amountDa);
 }
 
+export function parseCentimes(amount, unit = DISPLAY_UNITS.DA) {
+  if (amount === null || amount === undefined || String(amount).trim() === '') {
+    return 0;
+  }
+  const num =
+    typeof amount === 'number'
+      ? amount
+      : Number(String(amount).replace(/\s+/g, '').replace(',', '.'));
+  if (!Number.isFinite(num)) {
+    throw new Error(`Montant invalide : ${amount}`);
+  }
+  const multiplier = unit === DISPLAY_UNITS.KDA ? 100000 : 100;
+  return assertSafeCents(Math.round(num * multiplier));
+}
+
 export function centsToDa(cents) {
   return assertSafeCents(cents) / 100;
 }
 
 export function centsToKda(cents) {
   return assertSafeCents(cents) / 100000;
+}
+
+export function formatCentimesInput(cents) {
+  if (cents === null || cents === undefined || cents === '') return '';
+  const safe = assertSafeCents(Number(cents));
+  return (safe / 100).toFixed(2);
 }
 
 export function formatMoneyLocked(cents, unit = DISPLAY_UNITS.DA, locale = 'fr-DZ') {
