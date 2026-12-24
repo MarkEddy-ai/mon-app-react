@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useConvexUsagers } from '../hooks/useConvexUsagers';
+import { normalizePortCode } from '../lib/portCodes';
 
 // Familles domaniales et nomenclatures des activités portuaires
 const FAMILLES = [
@@ -73,7 +74,7 @@ const QUARTIERS_MARITIMES = [
 
 const normaliserPort = (nom) => {
   if (!nom) return '';
-  const clean = nom.trim().toLowerCase();
+  const clean = normalizePortCode(nom).toLowerCase();
   if (clean === 'tipasa' || clean === 'tipaza') return 'tipaza';
   return clean;
 };

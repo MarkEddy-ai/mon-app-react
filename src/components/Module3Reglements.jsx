@@ -3,6 +3,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useConvexUsagers } from "../hooks/useConvexUsagers";
 import { useConvexReglements } from "../hooks/useConvexReglements";
+import { formatCentimesInput, formatMoney, parseDzdToCentimes } from "../lib/formatMoney";
 import Module3Creances from "./Module3Creances";
 import {
   FacturesTable,
@@ -10,7 +11,6 @@ import {
   QuitusPanel,
   ReglementForm,
   ReglementsTable,
-  formatMontant,
 } from "./Module3ReglementsSections";
 
 function createInitialPaymentForm() {
@@ -98,7 +98,7 @@ export default function Module3Reglements({
     setFactureEnCoursPaiementId(facture._id);
     setFormCaisse({
       ...createInitialPaymentForm(),
-      montantDzd: String(facture.soldeRestantCentimes / 100),
+      montantDzd: formatCentimesInput(facture.soldeRestantCentimes),
     });
     setErrorMessage("");
     setSuccessMessage("");
@@ -117,14 +117,9 @@ export default function Module3Reglements({
       return;
     }
 
-    const montantDzd = Number(formCaisse.montantDzd);
-    const montantCentimes = Math.round(montantDzd * 100);
-    if (
-      !Number.isFinite(montantDzd) ||
-      !Number.isSafeInteger(montantCentimes) ||
-      montantCentimes <= 0
-    ) {
-      setErrorMessage("Le montant versé doit être un entier positif en centimes.");
+    const montantCentimes = parseDzdToCentimes(formCaisse.montantDzd);
+    if (montantCentimes === null || montantCentimes <= 0) {
+      setErrorMessage("Le montant versé doit être positif et comporter au plus deux décimales.");
       return;
     }
     if (montantCentimes > factureEnCoursPaiement.soldeRestantCentimes) {
@@ -187,8 +182,8 @@ export default function Module3Reglements({
           `Usager : ${usagerSelectionne.nom_proprietaire}`,
           `Code client : ${usagerSelectionne.code_client}`,
           `Année : ${anneeQuitus}`,
-          `Total facturé : ${formatMontant(quitusClient.totalFactureCentimes)}`,
-          `Solde dû au moment de la délivrance : ${formatMontant(quitusClient.soldeDuCentimes)}`,
+          `Total facturé : ${formatMoney(quitusClient.totalFactureCentimes)}`,
+          `Solde dû au moment de la délivrance : ${formatMoney(quitusClient.soldeDuCentimes)}`,
           "",
           "Attestation délivrée pour servir et valoir ce que de droit.",
           `Date : ${new Date().toLocaleDateString("fr-FR")}`,

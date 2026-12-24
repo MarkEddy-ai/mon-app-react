@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useConvexFacturation } from "../hooks/useConvexFacturation";
 import { useConvexUsagers } from "../hooks/useConvexUsagers";
+import { formatCentimesInput, formatMoney, parseDzdToCentimes } from "../lib/formatMoney";
 
 const TRIMESTRES = [
   { value: 1, label: "TRM 1" },
@@ -20,13 +21,6 @@ function createInitialForm() {
     dateFacturation: now.toISOString().slice(0, 10),
     montantDzd: "",
   };
-}
-
-function formatMontant(centimes) {
-  return `${new Intl.NumberFormat("fr-DZ", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format((centimes || 0) / 100)} DA`;
 }
 
 function formatStatut(statut) {
@@ -117,7 +111,7 @@ export default function Module2Facturation({ activePort = "Direction", canEdit =
       trimestre: facture.trimestre,
       annee: facture.annee,
       dateFacturation: facture.dateFacturation,
-      montantDzd: String(facture.montantFactureCentimes / 100),
+      montantDzd: formatCentimesInput(facture.montantFactureCentimes),
     });
     setErrorMessage("");
     setSuccessMessage("");
@@ -139,14 +133,9 @@ export default function Module2Facturation({ activePort = "Direction", canEdit =
       return;
     }
 
-    const amountDzd = Number(form.montantDzd);
-    const montantFactureCentimes = Math.round(amountDzd * 100);
-    if (
-      !Number.isFinite(amountDzd) ||
-      !Number.isSafeInteger(montantFactureCentimes) ||
-      montantFactureCentimes < 0
-    ) {
-      setErrorMessage("Saisissez un montant valide en DZD.");
+    const montantFactureCentimes = parseDzdToCentimes(form.montantDzd);
+    if (montantFactureCentimes === null || montantFactureCentimes < 0) {
+      setErrorMessage("Saisissez un montant valide en DZD avec au plus deux décimales.");
       return;
     }
     if (!form.dateFacturation) {
@@ -394,9 +383,11 @@ export default function Module2Facturation({ activePort = "Direction", canEdit =
                 onChange={(event) => setForm((current) => ({ ...current, montantDzd: event.target.value }))}
                 className="w-full rounded-lg border border-cyan-700 bg-slate-950 px-3 py-2.5 font-mono text-sm font-bold text-cyan-200"
               />
-              {form.montantDzd && Number.isFinite(Number(form.montantDzd)) && (
+              {form.montantDzd && (
                 <p className="mt-1 text-xs text-slate-400">
-                  Enregistré en centimes : {Math.round(Number(form.montantDzd) * 100)}
+                  {parseDzdToCentimes(form.montantDzd) === null
+                    ? "Montant invalide (deux décimales maximum)"
+                    : `Enregistré en centimes : ${parseDzdToCentimes(form.montantDzd)}`}
                 </p>
               )}
             </div>
@@ -462,9 +453,9 @@ export default function Module2Facturation({ activePort = "Direction", canEdit =
                     </td>
                     <td className="whitespace-nowrap p-3">TRM {facture.trimestre} {facture.annee}</td>
                     <td className="whitespace-nowrap p-3 text-slate-400">{new Date(`${facture.dateFacturation}T00:00:00`).toLocaleDateString("fr-FR")}</td>
-                    <td className="whitespace-nowrap p-3 font-mono">{formatMontant(facture.montantFactureCentimes)}</td>
-                    <td className="whitespace-nowrap p-3 font-mono text-emerald-400">{formatMontant(facture.montantEncaisseCentimes)}</td>
-                    <td className="whitespace-nowrap p-3 font-mono font-bold text-amber-300">{formatMontant(facture.soldeRestantCentimes)}</td>
+                    <td className="whitespace-nowrap p-3 font-mono">{formatMoney(facture.montantFactureCentimes)}</td>
+                    <td className="whitespace-nowrap p-3 font-mono text-emerald-400">{formatMoney(facture.montantEncaisseCentimes)}</td>
+                    <td className="whitespace-nowrap p-3 font-mono font-bold text-amber-300">{formatMoney(facture.soldeRestantCentimes)}</td>
                     <td className="whitespace-nowrap p-3">
                       <span className={`rounded border px-2 py-0.5 text-[10px] font-bold ${isFactureAnnulee(facture) ? "border-red-800 bg-red-950 text-red-300" : facture.statutPaiement === "a_jour" ? "border-emerald-800 bg-emerald-950 text-emerald-300" : "border-amber-800 bg-amber-950 text-amber-300"}`}>
                         {formatStatut(facture.statutPaiement)}

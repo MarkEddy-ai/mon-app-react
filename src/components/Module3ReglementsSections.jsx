@@ -1,11 +1,5 @@
 import React from "react";
-
-export function formatMontant(centimes) {
-  return `${new Intl.NumberFormat("fr-FR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format((centimes || 0) / 100)} DZD`;
-}
+import { formatMoney } from "../lib/formatMoney";
 
 function formatDate(date) {
   if (!date) return "—";
@@ -30,13 +24,13 @@ export function QuitusPanel({
       <div className="rounded-xl border border-slate-800 bg-slate-950 px-4 py-2 text-right">
         <span className="block text-[10px] uppercase text-slate-400">Facturé {annee}</span>
         <span className="font-mono font-bold text-white">
-          {quitusClient ? formatMontant(totalFacture) : "—"}
+          {quitusClient ? formatMoney(totalFacture) : "—"}
         </span>
       </div>
       <div className="rounded-xl border border-slate-800 bg-slate-950 px-4 py-2 text-right">
         <span className="block text-[10px] uppercase text-slate-400">Solde dû {annee}</span>
         <span className={`font-mono font-bold ${soldeDu > 0 ? "text-red-400" : "text-emerald-400"}`}>
-          {quitusClient ? formatMontant(soldeDu) : "—"}
+          {quitusClient ? formatMoney(soldeDu) : "—"}
         </span>
       </div>
       <label className="text-xs text-slate-300">
@@ -84,7 +78,7 @@ export function ReglementForm({
           Encaissement — {facture.numeroFacture}
         </h3>
         <span className="text-xs text-slate-400">
-          Solde : {formatMontant(facture.soldeRestantCentimes)}
+          Solde : {formatMoney(facture.soldeRestantCentimes)}
         </span>
       </div>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
@@ -176,9 +170,9 @@ export function FacturesTable({ factures, isLoading, canEdit, onEncaisser }) {
                 <td className="p-3 font-mono font-bold text-white">{facture.numeroFacture}</td>
                 <td className="p-3">TRM {facture.trimestre} {facture.annee}</td>
                 <td className="p-3 text-slate-400">{formatDate(facture.dateFacturation)}</td>
-                <td className="p-3 font-mono">{formatMontant(facture.montantFactureCentimes)}</td>
-                <td className="p-3 font-mono text-emerald-400">{formatMontant(facture.montantEncaisseCentimes)}</td>
-                <td className="p-3 font-mono font-bold text-amber-300">{formatMontant(facture.soldeRestantCentimes)}</td>
+                <td className="p-3 font-mono">{formatMoney(facture.montantFactureCentimes)}</td>
+                <td className="p-3 font-mono text-emerald-400">{formatMoney(facture.montantEncaisseCentimes)}</td>
+                <td className="p-3 font-mono font-bold text-amber-300">{formatMoney(facture.soldeRestantCentimes)}</td>
                 <td className="p-3 text-slate-300">{facture.statutPaiement}</td>
                 <td className="p-3 text-right">
                   {canEdit && facture.soldeRestantCentimes > 0 && facture.statutPaiement !== "annule" && (
@@ -230,7 +224,7 @@ export function ReglementsTable({ reglements, isLoading }) {
                 <td className="p-3 uppercase text-cyan-300">{reglement.modeReglement}</td>
                 <td className="p-3 font-mono text-slate-300">{reglement.referencePaiement || "—"}</td>
                 <td className={`p-3 font-mono font-bold ${reglement.estContrePassation ? "text-red-300" : "text-emerald-400"}`}>
-                  {formatMontant(reglement.montantVerseCentimes)}
+                  {formatMoney(reglement.montantVerseCentimes)}
                   {reglement.estContrePassation ? " · contre-passation" : ""}
                 </td>
               </tr>
@@ -257,7 +251,7 @@ export function QuitusHistory({ quitus, annee }) {
           <li key={item._id}>
             <span className="font-mono text-cyan-300">{item.numeroQuitus}</span>
             {" · "}{formatDate(item.dateDelivrance)}
-            {" · Solde figé : "}{formatMontant(item.soldeAuMomentCentimes)}
+            {" · Solde figé : "}{formatMoney(item.soldeAuMomentCentimes)}
           </li>
         ))}
       </ul>

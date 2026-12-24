@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useConvexCreances } from "../hooks/useConvexCreances";
+import { formatMoney } from "../lib/formatMoney";
 
 const STATUTS = [
   { value: "SAINE", label: "Saine — exigible" },
@@ -8,13 +9,6 @@ const STATUTS = [
   { value: "INDU_A_AUDITER", label: "Indu à auditer" },
   { value: "RECOUVREMENT_CONTENTIEUX", label: "Recouvrement contentieux" },
 ];
-
-function formatMontant(centimes) {
-  return `${new Intl.NumberFormat("fr-FR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(centimes / 100)} DZD`;
-}
 
 export default function Module3Creances({
   clientId,
@@ -84,10 +78,10 @@ export default function Module3Creances({
         {resumePort && (
           <div className="flex flex-wrap gap-3 text-[11px]">
             <span className="text-slate-300">
-              Exigible : <strong className="text-amber-300">{formatMontant(resumePort.totalExigibleCentimes)}</strong>
+              Exigible : <strong className="text-amber-300">{formatMoney(resumePort.totalExigibleCentimes)}</strong>
             </span>
             <span className="text-slate-300">
-              Litigieux / à auditer : <strong className="text-orange-300">{formatMontant(resumePort.totalLitigieuxOuAAuditerCentimes)}</strong>
+              Litigieux / à auditer : <strong className="text-orange-300">{formatMoney(resumePort.totalLitigieuxOuAAuditerCentimes)}</strong>
             </span>
           </div>
         )}
@@ -139,7 +133,7 @@ export default function Module3Creances({
                     </p>
                   </div>
                   <span className="rounded border border-amber-800 bg-amber-950/60 px-2 py-1 text-[11px] font-bold text-amber-200">
-                    Solde : {formatMontant(creance.soldeCentimes)}
+                    Solde : {formatMoney(creance.soldeCentimes)}
                   </span>
                 </div>
                 {creance.facture.motifLitige && (

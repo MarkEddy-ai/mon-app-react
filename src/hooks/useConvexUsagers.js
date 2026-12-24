@@ -1,11 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-
-function normaliserCodePort(nom) {
-  if (!nom) return "";
-  return String(nom).trim().toUpperCase();
-}
+import { createPortLookup, normalizePortCode } from "../lib/portCodes";
 
 export function useConvexUsagers({
   activePort = "Direction",
@@ -21,21 +17,13 @@ export function useConvexUsagers({
   });
 
   const { portMapByCode, portMapById } = useMemo(() => {
-    const byCode = new Map();
-    const byId = new Map();
-    if (Array.isArray(portsReferentiel)) {
-      for (const p of portsReferentiel) {
-        byCode.set(normaliserCodePort(p.codePort), p);
-        byCode.set(normaliserCodePort(p.nomPort), p);
-        byId.set(p._id, p);
-      }
-    }
-    return { portMapByCode: byCode, portMapById: byId };
+    const { byKey, byId } = createPortLookup(portsReferentiel);
+    return { portMapByCode: byKey, portMapById: byId };
   }, [portsReferentiel]);
 
   const resolvedPortId = useMemo(() => {
     if (portId) return portId;
-    const norm = normaliserCodePort(activePort);
+    const norm = normalizePortCode(activePort);
     if (!norm || norm === "DIRECTION" || norm === "VUE GLOBALE") return undefined;
     return portMapByCode.get(norm)?._id;
   }, [portId, activePort, portMapByCode]);
@@ -64,7 +52,7 @@ export function useConvexUsagers({
     (labelOrId) => {
       if (!labelOrId) return undefined;
       if (portMapById.has(labelOrId)) return labelOrId;
-      return portMapByCode.get(normaliserCodePort(labelOrId))?._id;
+      return portMapByCode.get(normalizePortCode(labelOrId))?._id;
     },
     [portMapByCode, portMapById]
   );

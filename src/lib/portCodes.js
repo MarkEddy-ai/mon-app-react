@@ -22,6 +22,28 @@ export function normalizePortCode(raw) {
   return null;
 }
 
+export function createPortLookup(ports = PORT_LIST) {
+  const map = new Map();
+  for (const p of ports) {
+    if (p?.code) map.set(String(p.code).toUpperCase(), p);
+    if (p?.name) map.set(String(p.name).toLowerCase(), p);
+    for (const k of p?.legacyKeys ?? []) {
+      map.set(String(k).toLowerCase(), p);
+    }
+  }
+  return {
+    get(raw) {
+      if (!raw) return null;
+      const code = normalizePortCode(raw);
+      if (code && PORTS[code]) return PORTS[code];
+      return map.get(String(raw).trim().toLowerCase()) ?? null;
+    },
+    has(raw) {
+      return this.get(raw) !== null;
+    },
+  };
+}
+
 export function normalizeVesselImmat(raw) {
   if (!raw || typeof raw !== 'string') return '';
   return raw.replace(/\s+/g, ' ').trim().toUpperCase();
