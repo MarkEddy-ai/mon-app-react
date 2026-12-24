@@ -1,6 +1,6 @@
 // src/App.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { supabase } from './supabaseClient';
+import React, { useState } from 'react';
+import { useConvexUsagers } from './hooks/useConvexUsagers';
 import Module1Usagers from './components/Module1Usagers';
 import Module5Services from './components/Module5Services';
 import Module2Facturation from './components/Module2Facturation';
@@ -12,59 +12,14 @@ import VersionBadge from './components/VersionBadge';
 const PORTS = ['Direction', 'Khemisti', 'Bouharoun', 'Tipaza', 'Cherchell', 'Gouraya'];
 
 export default function App() {
-  const [session, setSession] = useState(null);
-  const [userProfile, setUserProfile] = useState(null);
   const [activePort, setActivePort] = useState('Direction');
   const [activeTab, setActiveTab] = useState('usagers');
   const [filtreEncaissement, setFiltreEncaissement] = useState('trimestre');
-
-  const [clientsList, setClientsList] = useState([]);
-  const [chargementDonnees, setChargementDonnees] = useState(false);
-  const [erreur, setErreur] = useState(null);
-
-  const canEdit = useMemo(() => {
-    if (!userProfile) return true;
-    if (userProfile.role === 'admin' || userProfile.port_assigne === 'Direction') return true;
-    return userProfile.port_assigne === activePort;
-  }, [userProfile, activePort]);
-
-  const rechargerDonnees = useCallback(async () => {
-    try {
-      setChargementDonnees(true);
-      setErreur(null);
-      const { data, error } = await supabase
-        .from('clients')
-        .select('*, embarcations(*)');
-
-      if (error) throw error;
-      setClientsList(data || []);
-    } catch (err) {
-      console.error('[SGPP] Erreur chargement Supabase:', err.message);
-      setErreur('Impossible de charger les données du port.');
-    } finally {
-      setChargementDonnees(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
-      setSession(currentSession);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
-    });
-
-    rechargerDonnees();
-
-    return () => subscription.unsubscribe();
-  }, [rechargerDonnees]);
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setSession(null);
-    setUserProfile(null);
-  };
+  const {
+    clientsList,
+    isLoading: chargementDonnees,
+  } = useConvexUsagers({ activePort });
+  const canEdit = true;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-white">
@@ -103,15 +58,6 @@ export default function App() {
               </select>
             </div>
 
-            {session && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="bg-slate-800 hover:bg-red-950/50 hover:text-red-400 hover:border-red-800/80 text-slate-300 text-xs px-3 py-1.5 rounded-xl border border-slate-700 transition"
-              >
-                🚪 Quitter
-              </button>
-            )}
           </div>
         </div>
 
@@ -193,16 +139,10 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
-        {erreur && (
-          <div className="mb-6 p-4 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-center justify-between">
-            <span>⚠️ {erreur}</span>
-            <button
-              onClick={rechargerDonnees}
-              className="px-3 py-1 bg-red-900/60 hover:bg-red-800 rounded-lg text-white font-bold transition"
-            >
-              Réessayer
-            </button>
-          </div>
+        {chargementDonnees && (
+          <p role="status" className="mb-4 text-xs text-slate-400">
+            Chargement des usagers du port…
+          </p>
         )}
 
         {activeTab === 'usagers' && (
@@ -210,7 +150,6 @@ export default function App() {
             clientsList={clientsList}
             activePort={activePort}
             canEdit={canEdit}
-            reloadData={rechargerDonnees}
           />
         )}
 
@@ -223,7 +162,6 @@ export default function App() {
             clientsList={clientsList}
             activePort={activePort}
             canEdit={canEdit}
-            reloadData={rechargerDonnees}
           />
         )}
 
@@ -232,7 +170,6 @@ export default function App() {
             clientsList={clientsList}
             activePort={activePort}
             canEdit={canEdit}
-            reloadData={rechargerDonnees}
           />
         )}
 
