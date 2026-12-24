@@ -2,9 +2,9 @@
 import React from 'react';
 
 // Constantes de versioning sémantique intégrées (aucune dépendance externe requise)
-export const APP_VERSION = "1.0.0";
-export const RELEASE_NAME = "Registre Domanial & Console Chef de Port";
-export const BUILD_DATE = "2026-09-07";
+const APP_VERSION = "1.0.0";
+const RELEASE_NAME = "Registre Domanial & Console Chef de Port";
+const BUILD_DATE = "2026-09-07";
 
 export default function VersionBadge() {
   return (

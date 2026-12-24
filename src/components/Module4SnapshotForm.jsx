@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { parseCentimes } from "../lib/formatMoney";
 
 const INVESTMENT_RUBRICS = [
   ["elevateur", "Élévateur"],
@@ -14,8 +15,8 @@ const fieldClass =
 function readCentimes(data, name, label, required = true) {
   const raw = String(data.get(name) || "").trim();
   if (!raw && !required) return undefined;
-  const value = raw ? Number(raw) : NaN;
-  if (!Number.isSafeInteger(value) || value < 0) {
+  const value = parseCentimes(raw);
+  if (value === null || value < 0) {
     throw new Error(`${label} doit être un entier positif ou nul en centimes.`);
   }
   return value;

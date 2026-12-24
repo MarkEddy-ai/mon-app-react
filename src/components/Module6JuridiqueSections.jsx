@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { parseCentimes } from "../lib/formatMoney";
 
 const PROCEDURES = [
   ["mise_en_demeure", "Mise en demeure"],
@@ -79,15 +80,15 @@ export function DossierCreateForm({ clients, disabled, onCreate }) {
       const motifOuverture = String(data.get("motif") || "").trim();
       const referenceDossier = String(data.get("reference") || "").trim();
       const montant = String(data.get("montant") || "").trim();
-      const montantEnJeu = montant ? Number(montant) : undefined;
+      const montantEnJeu = montant ? parseCentimes(montant) : undefined;
 
       if (!client?.portId) throw new Error("Le port du client est introuvable.");
       if (!referenceDossier || !motifOuverture) {
         throw new Error("La référence et le motif d’ouverture sont obligatoires.");
       }
       if (
-        montantEnJeu !== undefined &&
-        (!Number.isSafeInteger(montantEnJeu) || montantEnJeu < 0)
+        montant &&
+        (montantEnJeu === null || montantEnJeu < 0)
       ) {
         throw new Error("Le montant doit être un entier positif en centimes DZD.");
       }

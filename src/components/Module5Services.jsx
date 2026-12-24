@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { useConvexUsagers } from "../hooks/useConvexUsagers";
 import { useConvexExploitation } from "../hooks/useConvexExploitation";
+import { formatMoney } from "../lib/formatMoney";
 import Module5Mutations from "./Module5Mutations";
 import Module5Prestations from "./Module5Prestations";
 
@@ -18,12 +19,6 @@ const STATUTS_PRESTATION = [
   { value: "facturee", label: "Facturée" },
   { value: "annulee", label: "Annulée" },
 ];
-
-const formatDzd = (centimes) =>
-  `${new Intl.NumberFormat("fr-DZ", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format((centimes || 0) / 100)} DA`;
 
 export default function Module5Services({
   activePort = "Direction",
@@ -177,7 +172,7 @@ export default function Module5Services({
           filterOptions={{ TYPES_SERVICE, STATUTS_PRESTATION }}
           onFilterChange={{ setTypeService, setStatut, setNonFactureesSeulement }}
           indicateurs={indicateurs}
-          formatDzd={formatDzd}
+          formatDzd={formatMoney}
           canEdit={canEdit && Boolean(activePortId)}
           isLoading={chargement}
           pendingAction={pendingAction}

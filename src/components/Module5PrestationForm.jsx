@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { formatMoney, parseDzdToCentimes } from "../lib/formatMoney";
 
 const champ =
   "mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20";
@@ -7,12 +8,6 @@ const dateLocale = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
-
-const montantDzd = (centimes) =>
-  `${new Intl.NumberFormat("fr-DZ", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format((centimes || 0) / 100)} DA`;
 
 export default function Module5PrestationForm({
   clientsList,
@@ -51,11 +46,11 @@ export default function Module5PrestationForm({
       : undefined;
   const quantite =
     modeSaisie === "index" ? quantiteIndex : Number(quantiteDirecte);
-  const tarifCentimes = Math.round(Number(tarifDa) * 100);
+  const tarifCentimes = parseDzdToCentimes(tarifDa);
   const montantApercu =
-    Number.isFinite(quantite) && Number.isFinite(tarifCentimes)
+    Number.isFinite(quantite) && tarifCentimes !== null
       ? Math.round(quantite * tarifCentimes)
-      : 0;
+      : null;
 
   const submitPrestation = async (event) => {
     event.preventDefault();
@@ -76,8 +71,8 @@ export default function Module5PrestationForm({
       setFormError("La quantité ou les index sont invalides.");
       return;
     }
-    if (!tarifDa.trim() || !Number.isSafeInteger(tarifCentimes) || tarifCentimes < 0) {
-      setFormError("Saisissez un tarif valide en DA.");
+    if (tarifCentimes === null || tarifCentimes < 0) {
+      setFormError("Saisissez un tarif valide en DA avec au plus deux décimales.");
       return;
     }
 
@@ -137,7 +132,7 @@ export default function Module5PrestationForm({
               aria-atomic="true"
               className="rounded-lg bg-slate-950 px-3 py-2 text-sm font-bold text-cyan-200"
             >
-              Aperçu : {montantDzd(montantApercu)}
+              Aperçu : {montantApercu === null ? "—" : formatMoney(montantApercu)}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

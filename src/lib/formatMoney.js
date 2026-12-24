@@ -21,6 +21,10 @@ export function daToCentsSafe(amountDa) {
   return assertSafeCents(Math.round(num * 100));
 }
 
+export function parseDzdToCentimes(amountDa) {
+  return daToCentsSafe(amountDa);
+}
+
 export function centsToDa(cents) {
   return assertSafeCents(cents) / 100;
 }
@@ -37,4 +41,12 @@ export function formatMoneyLocked(cents, unit = DISPLAY_UNITS.DA, locale = 'fr-D
     maximumFractionDigits: 2,
   }).format(value);
   return `${formatted} ${unit}`;
+}
+
+export function formatMoney(cents, options = {}) {
+  if (typeof options === 'string') {
+    return formatMoneyLocked(cents, options);
+  }
+  const { unit = DISPLAY_UNITS.DA, locale = 'fr-DZ' } = options;
+  return formatMoneyLocked(cents, unit, locale);
 }

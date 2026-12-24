@@ -2,23 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useConvexConsolidation } from "../hooks/useConvexConsolidation";
+import { formatMoney } from "../lib/formatMoney";
+import { createPortLookup, normalizePortCode } from "../lib/portCodes";
 import Module4SnapshotForm from "./Module4SnapshotForm";
-
-function formatCentimes(value, scale) {
-  if (value === null || value === undefined) return "Non renseigné";
-  if (!Number.isSafeInteger(value)) return "Montant invalide";
-  const absolute = Math.abs(value);
-  const divisor = scale === "kDA" ? 100_000 : 100;
-  const fractionDigits = scale === "kDA" ? 5 : 2;
-  const whole = Math.floor(absolute / divisor);
-  const fraction = String(absolute % divisor)
-    .padStart(fractionDigits, "0")
-    .replace(/0+$/, "");
-  const formatted =
-    new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(whole) +
-    (fraction ? `,${fraction}` : "");
-  return `${value < 0 ? "−" : ""}${formatted} ${scale}`;
-}
 
 function formatRate(basisPoints) {
   if (basisPoints === null || basisPoints === undefined) return "—";
@@ -33,7 +19,11 @@ function Metric({ label, value, scale, detail, monetary = true }) {
     <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
       <dt className="text-xs text-slate-400">{label}</dt>
       <dd className="mt-1 text-lg font-bold text-white">
-        {monetary ? formatCentimes(value, scale) : value}
+        {monetary
+          ? value === null || value === undefined
+            ? "Non renseigné"
+            : formatMoney(value, scale)
+          : value}
       </dd>
       {detail && <p className="mt-1 text-[11px] text-slate-500">{detail}</p>}
     </div>
@@ -57,10 +47,7 @@ export default function Module4Consolidation({
   const unites = useQuery(api.referentiel.listUnites, { onlyActive: true });
   const ports = useQuery(api.referentiel.listPorts, { onlyActive: false });
   const activePortRecord = useMemo(
-    () =>
-      ports?.find(
-        (port) => port.nomPort === activePort || port.codePort === activePort,
-      ),
+    () => createPortLookup(ports).byKey.get(normalizePortCode(activePort)),
     [ports, activePort],
   );
 
@@ -125,7 +112,9 @@ export default function Module4Consolidation({
 
   const amount = (value) =>
     currencyValid
-      ? formatCentimes(value, scale)
+      ? value === null || value === undefined
+        ? "Non renseigné"
+        : formatMoney(value, scale)
       : "Unité monétaire incompatible — conversion bloquée";
 
   return (
