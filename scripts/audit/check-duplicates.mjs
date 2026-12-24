@@ -25,11 +25,17 @@ for (const file of await listSourceFiles(sourceRoot)) {
   const relative = path.relative(root, file);
 
   if (file !== moneyLibrary) {
-    const localMoneyHelpers = content.match(
-      /^\s*(?:export\s+)?(?:function|const|let)\s+[A-Za-z_$][\w$]*(?:format|montant|money|centime|dzd)[A-Za-z_$]*\b/gim,
-    ) || [];
+    const declarations = [
+      ...content.matchAll(/^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm),
+      ...content.matchAll(/^\s*(?:export\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/gm),
+    ];
+    const isMoneyHelper = (name) =>
+      /^(?:format.*(?:money|montant|centime|dzd)|(?:parse|convert).*(?:money|montant|centime|dzd)|(?:money|montant|centime|dzd).*format|(?:centimes|dzd)to(?:centimes|dzd))$/i.test(name);
+    const localMoneyHelpers = declarations
+      .map((match) => match[1])
+      .filter(isMoneyHelper);
     if (localMoneyHelpers.length) {
-      failures.push(`${relative}: helper monétaire local — ${localMoneyHelpers.join(", ").trim()}`);
+      failures.push(`${relative}: helpers monétaires locaux — ${localMoneyHelpers.join(", ")}`);
     }
     if (/\b(?:montant|tarif|solde|facture)\w*Centimes\s*\/\s*100\b/i.test(content)) {
       failures.push(`${relative}: conversion centimes/DZD locale`);

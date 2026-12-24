@@ -1,73 +1,67 @@
-export const DISPLAY_UNITS = Object.freeze({
-  DA: 'DA',
-  KDA: 'kDA',
-});
+const MAX_SAFE_CENTIMES = BigInt(Number.MAX_SAFE_INTEGER);
+const DA_PER_KDA_CENTIMES = 100_000n;
+const CENTIMES_PER_DA = 100n;
 
-export function assertSafeCents(cents) {
-  if (!Number.isSafeInteger(cents)) {
-    throw new Error(`Montant centimes invalide (non entier sûr) : ${cents}`);
+function safeNumberFromBigInt(value) {
+  if (value > MAX_SAFE_CENTIMES || value < -MAX_SAFE_CENTIMES) return null;
+  return Number(value);
+}
+
+function asCentimesBigInt(value) {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
+    return BigInt(value);
   }
-  return cents;
+  return null;
 }
 
-export function daToCentsSafe(amountDa) {
-  const num =
-    typeof amountDa === 'number'
-      ? amountDa
-      : Number(String(amountDa).replace(/\s+/g, '').replace(',', '.'));
-  if (!Number.isFinite(num)) {
-    throw new Error(`Montant DA invalide : ${amountDa}`);
+export function parseCentimes(value) {
+  const raw = String(value ?? "").trim();
+  if (!/^[+-]?\d+$/.test(raw)) return null;
+  return safeNumberFromBigInt(BigInt(raw));
+}
+
+export function parseDzdToCentimes(value) {
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^([+-]?)(\d+)(?:[.,](\d{1,2}))?$/);
+  if (!match) return null;
+
+  const sign = match[1] === "-" ? -1n : 1n;
+  const whole = BigInt(match[2]);
+  const fraction = BigInt((match[3] || "").padEnd(2, "0") || "0");
+  return safeNumberFromBigInt(sign * (whole * CENTIMES_PER_DA + fraction));
+}
+
+export function formatCentimesInput(value) {
+  const centimes = asCentimesBigInt(value);
+  if (centimes === null) {
+    throw new TypeError("Le montant doit être un entier sûr en centimes.");
   }
-  return assertSafeCents(Math.round(num * 100));
+
+  const sign = centimes < 0n ? "-" : "";
+  const absolute = centimes < 0n ? -centimes : centimes;
+  const whole = absolute / CENTIMES_PER_DA;
+  const fraction = String(absolute % CENTIMES_PER_DA).padStart(2, "0");
+  return `${sign}${whole}.${fraction}`;
 }
 
-export function parseDzdToCentimes(amountDa) {
-  return daToCentsSafe(amountDa);
-}
-
-export function parseCentimes(amount, unit = DISPLAY_UNITS.DA) {
-  if (amount === null || amount === undefined || String(amount).trim() === '') {
-    return 0;
+export function formatMoney(value, unit = "DA") {
+  const centimes = asCentimesBigInt(value);
+  if (centimes === null) return "Montant invalide";
+  if (unit !== "DA" && unit !== "kDA") {
+    throw new RangeError('Unité monétaire attendue : "DA" ou "kDA".');
   }
-  const num =
-    typeof amount === 'number'
-      ? amount
-      : Number(String(amount).replace(/\s+/g, '').replace(',', '.'));
-  if (!Number.isFinite(num)) {
-    throw new Error(`Montant invalide : ${amount}`);
-  }
-  const multiplier = unit === DISPLAY_UNITS.KDA ? 100000 : 100;
-  return assertSafeCents(Math.round(num * multiplier));
-}
 
-export function centsToDa(cents) {
-  return assertSafeCents(cents) / 100;
-}
+  const divisor = unit === "kDA" ? DA_PER_KDA_CENTIMES : CENTIMES_PER_DA;
+  const fractionDigits = unit === "kDA" ? 5 : 2;
+  const absolute = centimes < 0n ? -centimes : centimes;
+  const whole = absolute / divisor;
+  let fraction = String(absolute % divisor).padStart(fractionDigits, "0");
+  if (unit === "kDA") fraction = fraction.replace(/0+$/, "");
 
-export function centsToKda(cents) {
-  return assertSafeCents(cents) / 100000;
-}
-
-export function formatCentimesInput(cents) {
-  if (cents === null || cents === undefined || cents === '') return '';
-  const safe = assertSafeCents(Number(cents));
-  return (safe / 100).toFixed(2);
-}
-
-export function formatMoneyLocked(cents, unit = DISPLAY_UNITS.DA, locale = 'fr-DZ') {
-  const safe = assertSafeCents(cents);
-  const value = unit === DISPLAY_UNITS.KDA ? safe / 100000 : safe / 100;
-  const formatted = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-  return `${formatted} ${unit}`;
-}
-
-export function formatMoney(cents, options = {}) {
-  if (typeof options === 'string') {
-    return formatMoneyLocked(cents, options);
-  }
-  const { unit = DISPLAY_UNITS.DA, locale = 'fr-DZ' } = options;
-  return formatMoneyLocked(cents, unit, locale);
+  const formattedWhole = new Intl.NumberFormat("fr-FR", {
+    maximumFractionDigits: 0,
+  }).format(whole);
+  const formatted = fraction ? `${formattedWhole},${fraction}` : formattedWhole;
+  return `${centimes < 0n ? "−" : ""}${formatted} ${unit}`;
 }
